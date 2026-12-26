@@ -6,7 +6,11 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const isGitHubPages = process.env.GITHUB_PAGES === 'true';
+  const base = isGitHubPages ? '/NOOT-/' : '/';
+
   return {
+    base,
     plugins: [
       react(),
       tailwindcss(),
@@ -14,7 +18,7 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
-          id: '/',
+          id: base,
           name: 'نطق — تعلم الإنجليزية',
           short_name: 'نطق',
           description: 'تطبيق تفاعلي لتعلم اللغة الإنجليزية مع مدرب نطق ذكي، 10 كلمات لكل محاضرة، اختبارات شاملة كل 7 محاضرات، قاموس شامل، ومتابعة يومية للتقدم.',
@@ -24,8 +28,8 @@ export default defineConfig(() => {
           orientation: 'portrait-primary',
           dir: 'rtl',
           lang: 'ar',
-          start_url: '/',
-          scope: '/',
+          start_url: base,
+          scope: base,
           icons: [
             {
               src: '/pwa-192x192.png',
