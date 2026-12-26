@@ -27,6 +27,7 @@ import type { AppTab, LearnerState, Lecture } from '../types';
 
 interface DashboardViewProps {
   user: User | null;
+  offlineMode?: boolean;
   authLoading: boolean;
   onSignIn: () => void;
   state: LearnerState;
@@ -41,6 +42,7 @@ interface DashboardViewProps {
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   user,
+  offlineMode = false,
   authLoading,
   onSignIn,
   state,
@@ -195,7 +197,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </section>
 
       {/* Account Cloud Sync Bar */}
-      <section className="rounded-2xl bg-white border border-[#E4E7EC] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {!offlineMode && <section className="rounded-2xl bg-white border border-[#E4E7EC] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3 text-sm">
           {user ? (
             <>
@@ -235,7 +237,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span>تسجيل الدخول بحساب Google</span>
           </button>
         )}
-      </section>
+      </section>}
 
       {/* 4-Column Full-Width KPI Row */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -496,7 +498,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </section>
 
       {/* Install on Mobile Card */}
-      <PWAInstallModalTrigger variant="card" />
+      {!offlineMode && <PWAInstallModalTrigger variant="card" />}
     </div>
   );
 };

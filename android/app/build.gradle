@@ -1,0 +1,22 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.montthar.nutq'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.montthar.nutq'
+        minSdk 23
+        targetSdk 35
+        versionCode providers.gradleProperty('versionCode').getOrElse('1').toInteger()
+        versionName providers.gradleProperty('versionName').getOrElse('1.0')
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.debug
+        }
+    }
+}

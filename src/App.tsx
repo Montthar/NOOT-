@@ -37,6 +37,7 @@ import { DictionaryView } from './components/DictionaryView';
 import { QuizView } from './components/QuizView';
 import { SentencesView } from './components/SentencesView';
 import { PWAInstallModalTrigger } from './components/PWAInstallModal';
+import { IS_OFFLINE_APP } from './lib/offline';
 import type {
   AppTab,
   DailyLogRecord,
@@ -88,6 +89,11 @@ export default function App() {
 
   // Boot Firestore connection check & auth listener
   useEffect(() => {
+    if (IS_OFFLINE_APP) {
+      setAuthReady(true);
+      return;
+    }
+
     testFirestoreConnection();
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
@@ -481,8 +487,10 @@ export default function App() {
             </nav>
 
             <div className="flex items-center gap-2.5 shrink-0">
-              <PWAInstallModalTrigger variant="compact" />
-              {user ? (
+              {!IS_OFFLINE_APP && <PWAInstallModalTrigger variant="compact" />}
+              {IS_OFFLINE_APP ? (
+                <span className="text-xs font-semibold text-[#0F766E]">يعمل دون إنترنت</span>
+              ) : user ? (
                 <button
                   type="button"
                   onClick={handleSignOut}
@@ -511,7 +519,12 @@ export default function App() {
         </header>
 
         {/* Notices */}
-        {!isOnline && (
+        {IS_OFFLINE_APP ? (
+          <div className="bg-[#FFFBEB] border-b border-[#FDE68A] px-4 py-2 text-center text-xs font-medium text-[#92400E] flex items-center justify-center gap-2">
+            <WifiOff className="w-3.5 h-3.5 shrink-0" />
+            <span>نسخة دون اتصال: المحاضرات والتقدم محفوظان على هذا الجهاز. ميزات الذكاء الاصطناعي تحتاج إنترنت.</span>
+          </div>
+        ) : !isOnline && (
           <div className="bg-[#FFFBEB] border-b border-[#FDE68A] px-4 py-2 text-center text-xs font-medium text-[#92400E] flex items-center justify-center gap-2">
             <WifiOff className="w-3.5 h-3.5 shrink-0" />
             <span>أنت غير متصل بالإنترنت — الكلمات والمحاضرات الجاهزة متاحة، وسيُزامن تقدمك عند عودة الاتصال.</span>
@@ -538,6 +551,7 @@ export default function App() {
           {activeTab === 'today' && (
             <DashboardView
               user={user}
+              offlineMode={IS_OFFLINE_APP}
               authLoading={authLoading}
               onSignIn={handleSignIn}
               state={learnerState}
