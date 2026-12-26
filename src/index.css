@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+@theme {
+  --font-arabic: "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+  --font-latin: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #f7f8fa;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f1f5f9;
+  --color-ink: #111827;
+  --color-ink-muted: #4b5563;
+  --color-ink-subtle: #6b7280;
+  --color-line: #e4e7ec;
+  --color-accent: #0f766e;
+  --color-accent-hover: #0d9488;
+  --color-accent-soft: #f0fdfa;
+  --color-amber-accent: #b45309;
+  --color-rose-accent: #be123c;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-arabic);
+    background-color: #f7f8fa;
+    color: #111827;
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+
+  button,
+  a,
+  input,
+  textarea,
+  select {
+    outline-color: #0f766e;
+  }
+}
+
+.font-latin {
+  font-family: var(--font-latin);
+}
+
+.font-ipa {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

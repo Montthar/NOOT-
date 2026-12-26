@@ -1,0 +1,179 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Learner daily streak, goal, and completed lectures summary (strictly no PII/email).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "dailyGoal": { "type": "number" },
+        "currentStreak": { "type": "number" },
+        "longestStreak": { "type": "number" },
+        "lastActiveDate": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "totalWordsMastered": { "type": "number" },
+        "totalQuizzesTaken": { "type": "number" },
+        "completedLectureIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "dailyGoal",
+        "currentStreak",
+        "longestStreak",
+        "lastActiveDate",
+        "totalWordsMastered",
+        "totalQuizzesTaken",
+        "completedLectureIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedWordProgress": {
+      "title": "SavedWordProgress",
+      "description": "Per-word learning, pronunciation accuracy, and custom dictionary entries saved by a learner.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "word": { "type": "string", "maxLength": 80 },
+        "arabicMeaning": { "type": "string", "maxLength": 160 },
+        "ipa": { "type": "string", "maxLength": 100 },
+        "arabicPronunciation": { "type": "string", "maxLength": 120 },
+        "partOfSpeech": { "type": "string", "maxLength": 60 },
+        "exampleEn": { "type": "string", "maxLength": 260 },
+        "exampleAr": { "type": "string", "maxLength": 260 },
+        "sentenceNote": { "type": "string", "maxLength": 400 },
+        "lectureId": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["learning", "mastered", "needs_review"] },
+        "pronunciationScore": { "type": "number" },
+        "attempts": { "type": "number" },
+        "correctCount": { "type": "number" },
+        "wrongCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "word",
+        "arabicMeaning",
+        "ipa",
+        "arabicPronunciation",
+        "partOfSpeech",
+        "exampleEn",
+        "exampleAr",
+        "sentenceNote",
+        "lectureId",
+        "status",
+        "pronunciationScore",
+        "attempts",
+        "correctCount",
+        "wrongCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyLog": {
+      "title": "DailyLog",
+      "description": "Daily study metrics per calendar day for continuous progress tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "wordsPracticed": { "type": "number" },
+        "pronunciationsChecked": { "type": "number" },
+        "avgPronunciationScore": { "type": "number" },
+        "quizzesCompleted": { "type": "number" },
+        "sentencesChecked": { "type": "number" },
+        "minutesSpent": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "dateKey",
+        "wordsPracticed",
+        "pronunciationsChecked",
+        "avgPronunciationScore",
+        "quizzesCompleted",
+        "sentencesChecked",
+        "minutesSpent",
+        "updatedAt"
+      ]
+    },
+    "QuizResult": {
+      "title": "QuizResult",
+      "description": "Completed lecture, custom, or 7-lecture milestone exam attempt.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 140 },
+        "quizType": { "type": "string", "enum": ["lecture", "milestone_7", "custom"] },
+        "questionModes": { "type": "array" },
+        "scopeLabel": { "type": "string", "maxLength": 140 },
+        "score": { "type": "number" },
+        "total": { "type": "number" },
+        "percentage": { "type": "number" },
+        "missedWords": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "quizType",
+        "questionModes",
+        "scopeLabel",
+        "score",
+        "total",
+        "percentage",
+        "missedWords",
+        "createdAt"
+      ]
+    },
+    "SentenceFeedbackEntry": {
+      "title": "SentenceFeedbackEntry",
+      "description": "Saved sentence-building feedback history.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetWord": { "type": "string", "maxLength": 80 },
+        "userSentence": { "type": "string", "maxLength": 400 },
+        "correctedSentence": { "type": "string", "maxLength": 400 },
+        "isCorrect": { "type": "boolean" },
+        "noteAr": { "type": "string", "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "targetWord",
+        "userSentence",
+        "correctedSentence",
+        "isCorrect",
+        "noteAr",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private learner profile and streak summary (no PII/email)."
+    },
+    "/users/{userId}/words/{wordId}": {
+      "schema": { "$ref": "#/entities/SavedWordProgress" },
+      "description": "Learner vocabulary mastery, pronunciation scores, and saved dictionary entries."
+    },
+    "/users/{userId}/dailyLogs/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyLog" },
+      "description": "Daily learning activity log keyed by YYYY-MM-DD."
+    },
+    "/users/{userId}/quizResults/{resultId}": {
+      "schema": { "$ref": "#/entities/QuizResult" },
+      "description": "Historical results of lecture, custom, and 7-lecture milestone exams."
+    },
+    "/users/{userId}/sentenceFeedback/{noteId}": {
+      "schema": { "$ref": "#/entities/SentenceFeedbackEntry" },
+      "description": "Saved sentence-building notes and corrections."
+    }
+  }
+}

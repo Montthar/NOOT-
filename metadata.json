@@ -1,0 +1,6 @@
+{
+  "name": "نطق — تعلم الإنجليزية",
+  "description": "تطبيق تفاعلي لتعلم اللغة الإنجليزية مع مدرب نطق ذكي، 10 كلمات لكل محاضرة، اختبارات شاملة كل 7 محاضرات، قاموس شامل، ملاحظات تكوين الجمل، ومتابعة يومية للتقدم.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

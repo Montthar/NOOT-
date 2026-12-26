@@ -1,0 +1,394 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared hardened primitives ----
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(dateKey) {
+      return dateKey is string && dateKey.size() == 10 && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidNumberRange(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    function isValidStringList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    // ---- Entity Validation Blueprints ----
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'displayName',
+          'dailyGoal',
+          'currentStreak',
+          'longestStreak',
+          'lastActiveDate',
+          'totalWordsMastered',
+          'totalQuizzesTaken',
+          'completedLectureIds',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'displayName',
+          'dailyGoal',
+          'currentStreak',
+          'longestStreak',
+          'lastActiveDate',
+          'totalWordsMastered',
+          'totalQuizzesTaken',
+          'completedLectureIds',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidString(data.displayName, 1, 80)
+        && isValidNumberRange(data.dailyGoal, 5, 50)
+        && isValidNumberRange(data.currentStreak, 0, 10000)
+        && isValidNumberRange(data.longestStreak, 0, 10000)
+        && isValidDateKey(data.lastActiveDate)
+        && isValidNumberRange(data.totalWordsMastered, 0, 100000)
+        && isValidNumberRange(data.totalQuizzesTaken, 0, 100000)
+        && isValidStringList(data.completedLectureIds, 100)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedWord(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'word',
+          'arabicMeaning',
+          'ipa',
+          'arabicPronunciation',
+          'partOfSpeech',
+          'exampleEn',
+          'exampleAr',
+          'sentenceNote',
+          'lectureId',
+          'status',
+          'pronunciationScore',
+          'attempts',
+          'correctCount',
+          'wrongCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'word',
+          'arabicMeaning',
+          'ipa',
+          'arabicPronunciation',
+          'partOfSpeech',
+          'exampleEn',
+          'exampleAr',
+          'sentenceNote',
+          'lectureId',
+          'status',
+          'pronunciationScore',
+          'attempts',
+          'correctCount',
+          'wrongCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidString(data.word, 1, 80)
+        && isValidString(data.arabicMeaning, 1, 160)
+        && isValidString(data.ipa, 0, 100)
+        && isValidString(data.arabicPronunciation, 0, 120)
+        && isValidString(data.partOfSpeech, 0, 60)
+        && isValidString(data.exampleEn, 0, 260)
+        && isValidString(data.exampleAr, 0, 260)
+        && isValidString(data.sentenceNote, 0, 400)
+        && isValidString(data.lectureId, 1, 40)
+        && (data.status == 'learning' || data.status == 'mastered' || data.status == 'needs_review')
+        && isValidNumberRange(data.pronunciationScore, 0, 100)
+        && isValidNumberRange(data.attempts, 0, 100000)
+        && isValidNumberRange(data.correctCount, 0, 100000)
+        && isValidNumberRange(data.wrongCount, 0, 100000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyLog(data, userId, dateKey) {
+      return data.keys().hasAll([
+          'ownerId',
+          'dateKey',
+          'wordsPracticed',
+          'pronunciationsChecked',
+          'avgPronunciationScore',
+          'quizzesCompleted',
+          'sentencesChecked',
+          'minutesSpent',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'dateKey',
+          'wordsPracticed',
+          'pronunciationsChecked',
+          'avgPronunciationScore',
+          'quizzesCompleted',
+          'sentencesChecked',
+          'minutesSpent',
+          'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidDateKey(data.dateKey)
+        && data.dateKey == dateKey
+        && isValidNumberRange(data.wordsPracticed, 0, 1000)
+        && isValidNumberRange(data.pronunciationsChecked, 0, 1000)
+        && isValidNumberRange(data.avgPronunciationScore, 0, 100)
+        && isValidNumberRange(data.quizzesCompleted, 0, 200)
+        && isValidNumberRange(data.sentencesChecked, 0, 500)
+        && isValidNumberRange(data.minutesSpent, 0, 1440)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuizResult(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'title',
+          'quizType',
+          'questionModes',
+          'scopeLabel',
+          'score',
+          'total',
+          'percentage',
+          'missedWords',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'title',
+          'quizType',
+          'questionModes',
+          'scopeLabel',
+          'score',
+          'total',
+          'percentage',
+          'missedWords',
+          'createdAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidString(data.title, 1, 140)
+        && (data.quizType == 'lecture' || data.quizType == 'milestone_7' || data.quizType == 'custom')
+        && isValidStringList(data.questionModes, 10)
+        && isValidString(data.scopeLabel, 1, 140)
+        && isValidNumberRange(data.score, 0, 200)
+        && isValidNumberRange(data.total, 1, 200)
+        && isValidNumberRange(data.percentage, 0, 100)
+        && isValidStringList(data.missedWords, 50)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSentenceFeedback(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'targetWord',
+          'userSentence',
+          'correctedSentence',
+          'isCorrect',
+          'noteAr',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'targetWord',
+          'userSentence',
+          'correctedSentence',
+          'isCorrect',
+          'noteAr',
+          'createdAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidString(data.targetWord, 0, 80)
+        && isValidString(data.userSentence, 1, 400)
+        && isValidString(data.correctedSentence, 0, 400)
+        && data.isCorrect is bool
+        && isValidString(data.noteAr, 0, 800)
+        && data.createdAt is timestamp;
+    }
+
+    // ---- Collection Rules ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'dailyGoal',
+          'currentStreak',
+          'longestStreak',
+          'lastActiveDate',
+          'totalWordsMastered',
+          'totalQuizzesTaken',
+          'completedLectureIds',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // Saved Words & Pronunciation Progress
+      match /words/{wordId} {
+        allow get: if isValidId(userId) && isValidId(wordId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(wordId)
+          && isValidSavedWord(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(wordId)
+          && isValidSavedWord(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'arabicMeaning',
+            'ipa',
+            'arabicPronunciation',
+            'partOfSpeech',
+            'exampleEn',
+            'exampleAr',
+            'sentenceNote',
+            'status',
+            'pronunciationScore',
+            'attempts',
+            'correctCount',
+            'wrongCount',
+            'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(wordId);
+      }
+
+      // Daily Activity Logs
+      match /dailyLogs/{dateKey} {
+        allow get: if isValidId(userId) && isValidDateKey(dateKey) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidDateKey(dateKey)
+          && isValidDailyLog(incoming(), userId, dateKey)
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidDateKey(dateKey)
+          && isValidDailyLog(incoming(), userId, dateKey)
+          && incoming().ownerId == existing().ownerId
+          && incoming().dateKey == existing().dateKey
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'wordsPracticed',
+            'pronunciationsChecked',
+            'avgPronunciationScore',
+            'quizzesCompleted',
+            'sentencesChecked',
+            'minutesSpent',
+            'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidDateKey(dateKey);
+      }
+
+      // Quiz & 7-Lecture Milestone Exam Results (append-only after creation)
+      match /quizResults/{resultId} {
+        allow get: if isValidId(userId) && isValidId(resultId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(resultId)
+          && isValidQuizResult(incoming(), userId)
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(resultId);
+      }
+
+      // Sentence Building Feedback History
+      match /sentenceFeedback/{noteId} {
+        allow get: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(noteId)
+          && isValidSentenceFeedback(incoming(), userId)
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(noteId);
+      }
+    }
+  }
+}
