@@ -3,11 +3,14 @@ import {
   AlertCircle,
   Award,
   CheckCircle2,
+  Headphones,
   Loader2,
   Mic,
+  PenLine,
   RotateCcw,
   Volume2,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import { buildMilestoneBlocks, getAllBundledWords } from '../data/curriculum';
 import { speakEnglish } from '../lib/audio';
@@ -147,7 +150,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
     'listen_pick',
     'fill_sentence',
   ]);
-  const [questionCount, setQuestionCount] = useState<number>(8);
+  const [questionCount, setQuestionCount] = useState<number>(10);
+  const [bankFilter, setBankFilter] = useState<'all' | 'levels' | 'skills' | 'challenges'>('all');
 
   // Runner state
   const [activeQuiz, setActiveQuiz] = useState<{
@@ -354,6 +358,13 @@ export const QuizView: React.FC<QuizViewProps> = ({
         lectureId: w.lectureId,
       }));
       scopeLabel = 'كلماتي المحفوظة';
+    } else if (scope.startsWith('level:')) {
+      const lvl = scope.replace('level:', '');
+      pool = allBundledWords.filter((w) => w.level === lvl);
+      scopeLabel = `كلمات المستوى ${lvl}`;
+    } else if (scope === 'verbs') {
+      pool = allBundledWords.filter((w) => w.partOfSpeech.toLowerCase().includes('verb') || w.partOfSpeech.includes('فعل'));
+      scopeLabel = 'الأفعال الشائعة';
     } else if (scope.startsWith('cycle:')) {
       const [, startStr, endStr] = scope.split(':');
       const start = Number(startStr);
@@ -375,6 +386,203 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
     launchQuiz(`اختبار مخصص — ${scopeLabel}`, quizType, scopeLabel, pool, selectedModes, questionCount);
   };
+
+  const verbsPool = useMemo(
+    () =>
+      allBundledWords.filter(
+        (w) => w.partOfSpeech.toLowerCase().includes('verb') || w.partOfSpeech.includes('فعل')
+      ),
+    [allBundledWords]
+  );
+
+  const readyQuizBank = useMemo(() => {
+    const byLevel = (lvl: string) => allBundledWords.filter((w) => w.level === lvl);
+    const items: Array<{
+      id: string;
+      category: 'levels' | 'skills' | 'challenges';
+      title: string;
+      subtitle: string;
+      count: number;
+      modes: QuestionMode[];
+      pool: VocabWord[];
+      scopeLabel: string;
+      accent: 'teal' | 'amber';
+      icon: typeof Award;
+    }> = [
+      // Levels
+      {
+        id: 'lvl-a1',
+        category: 'levels',
+        title: 'اختبار المستوى A1',
+        subtitle: `الأساسيات اليومية · ${byLevel('A1').length} كلمة متاحة`,
+        count: 15,
+        modes: ['meaning_mc', 'listen_pick', 'fill_sentence', 'typing'],
+        pool: byLevel('A1'),
+        scopeLabel: 'المستوى A1',
+        accent: 'teal',
+        icon: Award,
+      },
+      {
+        id: 'lvl-a2',
+        category: 'levels',
+        title: 'اختبار المستوى A2',
+        subtitle: `المحادثات اليومية · ${byLevel('A2').length} كلمة متاحة`,
+        count: 15,
+        modes: ['meaning_mc', 'listen_pick', 'fill_sentence', 'typing'],
+        pool: byLevel('A2'),
+        scopeLabel: 'المستوى A2',
+        accent: 'teal',
+        icon: Award,
+      },
+      {
+        id: 'lvl-b1',
+        category: 'levels',
+        title: 'اختبار المستوى B1',
+        subtitle: `المتوسط والتواصل · ${byLevel('B1').length} كلمة متاحة`,
+        count: 15,
+        modes: ['meaning_mc', 'fill_sentence', 'typing', 'translate_sentence'],
+        pool: byLevel('B1'),
+        scopeLabel: 'المستوى B1',
+        accent: 'teal',
+        icon: Award,
+      },
+      {
+        id: 'lvl-b2',
+        category: 'levels',
+        title: 'اختبار المستوى B2',
+        subtitle: `المتقدم والعمل · ${byLevel('B2').length} كلمة متاحة`,
+        count: 15,
+        modes: ['meaning_mc', 'fill_sentence', 'typing', 'translate_sentence'],
+        pool: byLevel('B2'),
+        scopeLabel: 'المستوى B2',
+        accent: 'amber',
+        icon: Award,
+      },
+      {
+        id: 'lvl-c1',
+        category: 'levels',
+        title: 'اختبار المستوى C1',
+        subtitle: `الطلاقة والمفردات الدقيقة · ${byLevel('C1').length} كلمة متاحة`,
+        count: 12,
+        modes: ['meaning_mc', 'fill_sentence', 'typing', 'translate_sentence'],
+        pool: byLevel('C1'),
+        scopeLabel: 'المستوى C1',
+        accent: 'amber',
+        icon: Award,
+      },
+      // Skills
+      {
+        id: 'skill-verbs',
+        category: 'skills',
+        title: 'تحدي الأفعال الشائعة',
+        subtitle: `تدريب مكثف على ${verbsPool.length} فعلاً يومياً`,
+        count: 15,
+        modes: ['meaning_mc', 'fill_sentence', 'typing'],
+        pool: verbsPool,
+        scopeLabel: 'الأفعال الشائعة',
+        accent: 'teal',
+        icon: Zap,
+      },
+      {
+        id: 'skill-listen',
+        category: 'skills',
+        title: 'اختبار الاستماع السمعي',
+        subtitle: 'اسمع الكلمة بالصوت فقط واخترها بدقة',
+        count: 15,
+        modes: ['listen_pick'],
+        pool: allBundledWords,
+        scopeLabel: 'تدريب الاستماع',
+        accent: 'teal',
+        icon: Headphones,
+      },
+      {
+        id: 'skill-typing',
+        category: 'skills',
+        title: 'اختبار الإملاء والكتابة',
+        subtitle: 'اقرأ المعنى العربي واكتب الكلمة إملائياً',
+        count: 15,
+        modes: ['typing'],
+        pool: allBundledWords,
+        scopeLabel: 'تدريب الإملاء',
+        accent: 'teal',
+        icon: PenLine,
+      },
+      {
+        id: 'skill-fill',
+        category: 'skills',
+        title: 'اختبار إكمال الجمل',
+        subtitle: 'ضع الكلمة الصحيحة داخل جملة إنجليزية حقيقية',
+        count: 15,
+        modes: ['fill_sentence'],
+        pool: allBundledWords,
+        scopeLabel: 'إكمال الجمل',
+        accent: 'teal',
+        icon: CheckCircle2,
+      },
+      {
+        id: 'skill-translate',
+        category: 'skills',
+        title: 'اختبار تركيب الجمل الذكي',
+        subtitle: 'يعطيك جملة عربية وتكتبها بالإنجليزية مع تصحيح فوري',
+        count: 8,
+        modes: ['translate_sentence'],
+        pool: allBundledWords,
+        scopeLabel: 'تركيب الجمل (عربي ← إنجليزي)',
+        accent: 'amber',
+        icon: PenLine,
+      },
+      // Speed & Marathon Challenges
+      {
+        id: 'chal-10',
+        category: 'challenges',
+        title: 'اختبار سريع (10 أسئلة)',
+        subtitle: 'مراجعة خفيفة يومية من كل المستويات',
+        count: 10,
+        modes: ['meaning_mc', 'listen_pick', 'fill_sentence'],
+        pool: allBundledWords,
+        scopeLabel: 'تحدي 10 أسئلة',
+        accent: 'teal',
+        icon: Zap,
+      },
+      {
+        id: 'chal-20',
+        category: 'challenges',
+        title: 'تحدي متوسط (20 سؤالاً)',
+        subtitle: 'اختبار متنوع بالمعاني والاستماع والكتابة',
+        count: 20,
+        modes: ['meaning_mc', 'listen_pick', 'fill_sentence', 'typing'],
+        pool: allBundledWords,
+        scopeLabel: 'تحدي 20 سؤالاً',
+        accent: 'teal',
+        icon: Zap,
+      },
+      {
+        id: 'chal-30',
+        category: 'challenges',
+        title: 'الاختبار الشامل (30 سؤالاً)',
+        subtitle: 'قياس قوي لحصيلتك من بنك الكلمات الكامل',
+        count: 30,
+        modes: ['meaning_mc', 'listen_pick', 'fill_sentence', 'typing'],
+        pool: allBundledWords,
+        scopeLabel: 'الاختبار الشامل 30',
+        accent: 'amber',
+        icon: Award,
+      },
+      {
+        id: 'chal-50',
+        category: 'challenges',
+        title: 'ماراثون الإتقان (50 سؤالاً)',
+        subtitle: 'التحدي الأكبر لاختبار صمودك وتثبيت 50 كلمة مرة واحدة',
+        count: 50,
+        modes: ['meaning_mc', 'listen_pick', 'fill_sentence', 'typing'],
+        pool: allBundledWords,
+        scopeLabel: 'ماراثون 50 سؤالاً',
+        accent: 'amber',
+        icon: Award,
+      },
+    ];
+    return items.filter((it) => it.pool.length > 0);
+  }, [allBundledWords, verbsPool]);
 
   // ---- Summary Screen ----
   if (summaryResult) {
@@ -954,6 +1162,100 @@ export const QuizView: React.FC<QuizViewProps> = ({
         </div>
       </section>
 
+      {/* Ready-Made Quiz Bank (Levels, Skills & Marathon Challenges) */}
+      <section className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div className="space-y-1">
+            <h2 className="text-xl font-bold text-[#111827]">
+              بنك الاختبارات الجاهزة ({readyQuizBank.length} اختباراً متنوعاً)
+            </h2>
+            <p className="text-xs text-[#6B7280] tabular-nums">
+              اختبارات من بنك {allBundledWords.length.toLocaleString('en-US')} كلمة جاهزة بدون نت — كل مرة تتغير الأسئلة تلقائياً.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#F1F5F9]">
+            {(
+              [
+                ['all', `الكل (${readyQuizBank.length})`],
+                ['levels', 'المستويات'],
+                ['skills', 'المهارات'],
+                ['challenges', 'التحديات'],
+              ] as const
+            ).map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setBankFilter(k)}
+                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  bankFilter === k
+                    ? 'bg-white text-[#111827] shadow-sm'
+                    : 'text-[#6B7280] hover:text-[#111827]'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {readyQuizBank
+            .filter((it) => bankFilter === 'all' || it.category === bankFilter)
+            .map((item) => {
+              const Icon = item.icon;
+              const isAmber = item.accent === 'amber';
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() =>
+                    launchQuiz(
+                      item.title,
+                      'custom',
+                      item.scopeLabel,
+                      item.pool,
+                      item.modes,
+                      Math.min(item.count, item.pool.length)
+                    )
+                  }
+                  className={`group rounded-2xl bg-white border border-[#E4E7EC] ${
+                    isAmber ? 'hover:border-[#B45309]' : 'hover:border-[#0F766E]'
+                  } p-4 text-right flex flex-col justify-between gap-3 transition-colors cursor-pointer`}
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span
+                        className={`inline-flex items-center gap-1.5 font-semibold ${
+                          isAmber ? 'text-[#B45309]' : 'text-[#0F766E]'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span>{item.count} سؤال</span>
+                      </span>
+                      <span className="text-[#9CA3AF]">
+                        {item.category === 'levels'
+                          ? 'مستوى'
+                          : item.category === 'skills'
+                          ? 'مهارة'
+                          : 'تحدي'}
+                      </span>
+                    </div>
+                    <h3 className="text-base font-bold text-[#111827]">{item.title}</h3>
+                    <p className="text-xs text-[#4B5563] leading-relaxed">{item.subtitle}</p>
+                  </div>
+                  <span
+                    className={`text-xs font-semibold ${
+                      isAmber ? 'text-[#B45309]' : 'text-[#0F766E]'
+                    }`}
+                  >
+                    ابدأ الآن ←
+                  </span>
+                </button>
+              );
+            })}
+        </div>
+      </section>
+
       {/* Weekly 7-Lecture Exams */}
       <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {milestoneBlocks.slice(0, 4).map((block) => (
@@ -1021,6 +1323,12 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   دورة 7 محاضرات ({b.startLecture}–{b.endLecture})
                 </option>
               ))}
+              {['A1', 'A2', 'B1', 'B2', 'C1'].map((lvl) => (
+                <option key={`lvl-${lvl}`} value={`level:${lvl}`}>
+                  المستوى {lvl} ({allBundledWords.filter((w) => w.level === lvl).length} كلمة)
+                </option>
+              ))}
+              <option value="verbs">الأفعال الشائعة ({verbsPool.length} فعل)</option>
               <option value="saved">كلماتي المحفوظة ({Object.keys(wordProgress).length})</option>
               <option value="weak">الكلمات التي أخطأت فيها سابقاً</option>
               <option value="all">جميع الكلمات المتاحة ({allBundledWords.length})</option>
@@ -1034,7 +1342,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
               onChange={(e) => setQuestionCount(Number(e.target.value))}
               className="w-full min-h-[46px] rounded-xl border border-[#E4E7EC] bg-[#F7F8FA] px-3 text-sm font-medium text-[#111827] tabular-nums"
             >
-              {[5, 8, 10, 12, 15, 20].map((n) => (
+              {[5, 8, 10, 12, 15, 20, 30, 50].map((n) => (
                 <option key={n} value={n}>
                   {n} أسئلة
                 </option>

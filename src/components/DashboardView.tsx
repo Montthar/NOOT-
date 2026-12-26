@@ -15,9 +15,12 @@ import {
 import type { User } from 'firebase/auth';
 import {
   buildMilestoneBlocks,
+  getAllBundledWords,
   getArabicDayShort,
   getLastNDaysKeys,
   getTodayKey,
+  TOTAL_TARGET_LECTURES,
+  TOTAL_TARGET_WORDS,
 } from '../data/curriculum';
 import { PWAInstallModalTrigger } from './PWAInstallModal';
 import type { AppTab, LearnerState, Lecture } from '../types';
@@ -66,6 +69,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const learnedWordsCount = Object.keys(state.wordProgress).length;
   const masteredWordsCount = Object.values(state.wordProgress).filter((w) => w.status === 'mastered').length;
+  const bundledWordsCount = getAllBundledWords(allLectures).length;
+  const targetWordsPct = Math.min(100, Math.round((learnedWordsCount / TOTAL_TARGET_WORDS) * 100));
   const totalQuizzesCount = state.quizResults.length;
   const passedQuizzesCount = state.quizResults.filter((q) => q.percentage >= 70).length;
   const totalCorrectAnswers = state.quizResults.reduce((acc, q) => acc + q.score, 0);
@@ -280,6 +285,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               ? 'الاختبار الأسبوعي جاهز الآن'
               : `متبقٍ ${lecturesRemaining} محاضرات للاختبار الأسبوعي`}
           </p>
+        </div>
+      </section>
+
+      {/* 6,000-Word Goal Progress Tracker */}
+      <section className="rounded-2xl bg-white border border-[#E4E7EC] px-5 py-4 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <div className="font-semibold text-[#111827] flex items-center gap-2">
+            <BookOpen className="w-4 h-4 text-[#0F766E] shrink-0" />
+            <span>خطة {TOTAL_TARGET_WORDS.toLocaleString('en-US')} كلمة</span>
+          </div>
+          <div className="text-xs text-[#4B5563] tabular-nums flex flex-wrap items-center gap-2">
+            <span>{learnedWordsCount.toLocaleString('en-US')} / {TOTAL_TARGET_WORDS.toLocaleString('en-US')} كلمة محفوظة</span>
+            <span aria-hidden="true">·</span>
+            <span>{state.completedLectureIds.length} / {TOTAL_TARGET_LECTURES} محاضرة</span>
+          </div>
+        </div>
+        <div className="h-2 rounded-full bg-[#F1F5F9] overflow-hidden">
+          <div
+            className="h-full rounded-full bg-[#0F766E] transition-all duration-300"
+            style={{ width: `${Math.max(learnedWordsCount > 0 ? 1 : 0, targetWordsPct)}%` }}
+          />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B7280]">
+          <span className="tabular-nums">
+            {bundledWordsCount.toLocaleString('en-US')} كلمة جاهزة بدون نت داخل التطبيق
+          </span>
+          <span>أضف كلمات جديدة عبر القاموس أو توليد محاضرات ذكية حتى 10,000+ كلمة</span>
         </div>
       </section>
 

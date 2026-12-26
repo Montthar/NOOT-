@@ -8,7 +8,7 @@ import {
   AlertCircle,
   BookOpen,
 } from 'lucide-react';
-import { getAllBundledWords, sanitizeDocId } from '../data/curriculum';
+import { getAllBundledWords, sanitizeDocId, TOTAL_TARGET_WORDS } from '../data/curriculum';
 import { speakEnglish } from '../lib/audio';
 import { PronunciationCoach } from './PronunciationCoach';
 import type { Lecture, PronunciationFeedback, VocabWord, WordProgressRecord } from '../types';
@@ -27,7 +27,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
   onPracticeWordInSentence,
 }) => {
   const [query, setQuery] = useState('');
-  const [levelFilter, setLevelFilter] = useState<'ALL' | 'A1' | 'A2' | 'B1' | 'SAVED'>('ALL');
+  const [levelFilter, setLevelFilter] = useState<'ALL' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'SAVED'>('ALL');
   const [selectedWord, setSelectedWord] = useState<VocabWord | null>(null);
   const [lookupResult, setLookupResult] = useState<VocabWord | null>(null);
   const [isLookingUp, setIsLookingUp] = useState(false);
@@ -123,7 +123,10 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
       <div className="space-y-1">
         <h1 className="text-2xl sm:text-3xl font-bold text-[#111827]">القاموس الإنجليزي الشامل</h1>
         <p className="text-sm text-[#4B5563]">
-          ابحث عن <strong>أي كلمة في اللغة الإنجليزية أو العربية</strong> لتتعرف على نطقها الدقيق، معناها، وملاحظات تكوين الجمل، ثم احفظها واختبر نفسك بها.
+          ابحث عن <strong>أي كلمة في اللغة الإنجليزية أو العربية</strong> (حتى ما بعد 10,000 كلمة) لتتعرف على نطقها الدقيق، معناها، وملاحظات تكوين الجمل، ثم احفظها واختبر نفسك بها.
+        </p>
+        <p className="text-xs text-[#6B7280] tabular-nums pt-0.5">
+          هدفك: {Object.keys(wordProgress).length.toLocaleString('en-US')} / {TOTAL_TARGET_WORDS.toLocaleString('en-US')} كلمة محفوظة · {combinedWords.length.toLocaleString('en-US')} كلمة جاهزة بدون نت
         </p>
       </div>
 
@@ -161,6 +164,8 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                 ['A1', 'A1'],
                 ['A2', 'A2'],
                 ['B1', 'B1'],
+                ['B2', 'B2'],
+                ['C1', 'C1'],
                 ['SAVED', `المحفوظة (${Object.keys(wordProgress).length})`],
               ] as const
             ).map(([key, label]) => (
@@ -207,45 +212,52 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                 </button>
               </div>
             ) : (
-              filteredWords.slice(0, 160).map((w) => {
-                const isSelected = activeWord?.id === w.id;
-                const saved = wordProgress[w.id];
-                return (
-                  <button
-                    key={w.id}
-                    type="button"
-                    onClick={() => setSelectedWord(w)}
-                    className={`w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer ${
-                      isSelected ? 'bg-[#F0FDFA]' : 'hover:bg-[#F7F8FA]'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span
-                          dir="ltr"
-                          className={`font-latin text-sm font-bold truncate ${
-                            isSelected ? 'text-[#0F766E]' : 'text-[#111827]'
-                          }`}
-                        >
-                          {w.word}
-                        </span>
-                        <span className="text-[11px] text-[#9CA3AF]">{w.level}</span>
+              <>
+                {filteredWords.slice(0, 700).map((w) => {
+                  const isSelected = activeWord?.id === w.id;
+                  const saved = wordProgress[w.id];
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => setSelectedWord(w)}
+                      className={`w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer ${
+                        isSelected ? 'bg-[#F0FDFA]' : 'hover:bg-[#F7F8FA]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
+                            dir="ltr"
+                            className={`font-latin text-sm font-bold truncate ${
+                              isSelected ? 'text-[#0F766E]' : 'text-[#111827]'
+                            }`}
+                          >
+                            {w.word}
+                          </span>
+                          <span className="text-[11px] text-[#9CA3AF]">{w.level}</span>
+                        </div>
+                        <p className="text-xs text-[#4B5563] truncate">{w.arabicMeaning}</p>
                       </div>
-                      <p className="text-xs text-[#4B5563] truncate">{w.arabicMeaning}</p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      {saved?.pronunciationScore ? (
-                        <span className="font-ipa text-xs text-[#0F766E] tabular-nums">
-                          {saved.pronunciationScore}%
-                        </span>
-                      ) : null}
-                      {saved?.status === 'mastered' && (
-                        <CheckCircle2 className="w-4 h-4 text-[#0F766E]" />
-                      )}
-                    </div>
-                  </button>
-                );
-              })
+                      <div className="flex items-center gap-2 shrink-0">
+                        {saved?.pronunciationScore ? (
+                          <span className="font-ipa text-xs text-[#0F766E] tabular-nums">
+                            {saved.pronunciationScore}%
+                          </span>
+                        ) : null}
+                        {saved?.status === 'mastered' && (
+                          <CheckCircle2 className="w-4 h-4 text-[#0F766E]" />
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+                {filteredWords.length > 700 && (
+                  <p className="px-4 py-3 text-center text-xs text-[#6B7280] tabular-nums">
+                    يُعرض أول 700 نتيجة من {filteredWords.length} — اكتب الكلمة للبحث السريع.
+                  </p>
+                )}
+              </>
             )}
           </div>
         </div>

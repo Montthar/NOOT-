@@ -28,7 +28,7 @@ import {
   syncSentenceFeedbackToCloud,
   syncWordToCloud,
 } from './lib/storage';
-import { getAllLectures, getTodayKey } from './data/curriculum';
+import { getAllBundledWords, getAllLectures, getTodayKey, TOTAL_TARGET_WORDS } from './data/curriculum';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { DashboardView } from './components/DashboardView';
@@ -79,6 +79,11 @@ export default function App() {
   const allLectures = useMemo(
     () => getAllLectures(learnerState.customLectures),
     [learnerState.customLectures]
+  );
+
+  const bundledWordsCount = useMemo(
+    () => getAllBundledWords(allLectures).length,
+    [allLectures]
   );
 
   // Boot Firestore connection check & auth listener
@@ -598,7 +603,9 @@ export default function App() {
         <footer className="hidden md:block border-t border-[#E4E7EC] bg-white py-5">
           <div className="max-w-6xl mx-auto px-6 lg:px-8 flex items-center justify-between text-xs text-[#6B7280]">
             <span>نطق — تعلم اللغة الإنجليزية خطوة بخطوة</span>
-            <span className="tabular-nums">14 محاضرة أساسية (140 كلمة) · قاموس مفتوح لكل كلمات اللغة</span>
+            <span className="tabular-nums">
+              {allLectures.length} محاضرة · {bundledWordsCount.toLocaleString('en-US')} كلمة بدون نت · هدف {TOTAL_TARGET_WORDS.toLocaleString('en-US')} كلمة
+            </span>
           </div>
         </footer>
 

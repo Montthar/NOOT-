@@ -1,10 +1,13 @@
 import { CURRICULUM_PART_1 } from './curriculumPart1';
 import { CURRICULUM_PART_2 } from './curriculumPart2';
+import { EXTRA_OFFLINE_WORDS } from './extraWords';
 import type { Lecture, VocabWord } from '../types';
 
 export const BUNDLED_LECTURES: Lecture[] = [...CURRICULUM_PART_1, ...CURRICULUM_PART_2];
 
 export const MILESTONE_INTERVAL = 7;
+export const TOTAL_TARGET_WORDS = 10000;
+export const TOTAL_TARGET_LECTURES = 1000;
 
 export function getAllLectures(customLectures: Lecture[] = []): Lecture[] {
   const merged = [...BUNDLED_LECTURES];
@@ -20,13 +23,24 @@ export function getAllLectures(customLectures: Lecture[] = []): Lecture[] {
 
 export function getAllBundledWords(lectures: Lecture[] = BUNDLED_LECTURES): VocabWord[] {
   const list: VocabWord[] = [];
+  const seenWords = new Set<string>();
   for (const lecture of lectures) {
     for (const word of lecture.words) {
+      const key = word.word.trim().toLowerCase();
+      if (seenWords.has(key)) continue;
+      seenWords.add(key);
       list.push({
         ...word,
         level: word.level || lecture.level,
         lectureId: lecture.id,
       });
+    }
+  }
+  for (const extra of EXTRA_OFFLINE_WORDS) {
+    const key = extra.word.trim().toLowerCase();
+    if (!seenWords.has(key)) {
+      seenWords.add(key);
+      list.push(extra);
     }
   }
   return list;

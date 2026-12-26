@@ -10,7 +10,7 @@ import {
   Volume2,
   BookOpen,
 } from 'lucide-react';
-import { buildMilestoneBlocks } from '../data/curriculum';
+import { buildMilestoneBlocks, TOTAL_TARGET_LECTURES, TOTAL_TARGET_WORDS } from '../data/curriculum';
 import { speakEnglish } from '../lib/audio';
 import { PronunciationCoach } from './PronunciationCoach';
 import type { Lecture, PronunciationFeedback, VocabWord, WordProgressRecord } from '../types';
@@ -346,6 +346,9 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
           <h1 className="text-2xl sm:text-3xl font-bold text-[#111827]">خطة المحاضرات</h1>
           <p className="text-sm text-[#4B5563]">
             كل محاضرة تحتوي على 10 كلمات مع نطقها الصوتي وملاحظات تكوين الجمل. بعد كل 7 محاضرات يفتح اختبارك الأسبوعي الشامل.
+          </p>
+          <p className="text-xs text-[#6B7280] tabular-nums pt-0.5">
+            {allLectures.length} محاضرة جاهزة من هدف {TOTAL_TARGET_LECTURES} محاضرة ({TOTAL_TARGET_WORDS.toLocaleString('en-US')} كلمة) — أنشئ محاضرات جديدة في أي موضوع.
           </p>
         </div>
 
