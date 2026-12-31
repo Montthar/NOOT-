@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>نطق — تعلم الإنجليزية</title>
-    <meta name="description" content="تطبيق تفاعلي لتعلم اللغة الإنجليزية مع مدرب نطق ذكي، 10 كلمات لكل محاضرة، اختبارات شاملة كل 7 محاضرات، قاموس شامل، ملاحظات تكوين الجمل، ومتابعة يومية للتقدم." />
-    <meta property="og:title" content="نطق — تعلم الإنجليزية" />
-    <meta property="og:description" content="تعلم الإنجليزية يومياً عبر محاضرات مركّزة، تقييم فوري للنطق، اختبارات كل 7 محاضرات، وقاموس مفتوح لكل كلمات اللغة." />
+    <title>نطق — تعلم الإنجليزية والفرنسية والإسبانية</title>
+    <meta name="description" content="تطبيق تفاعلي لتعلم الإنجليزية والفرنسية والإسبانية مع مدرب نطق ذكي، جدول الحروف والتهجئة، اختبارات شاملة، قاموس مفتوح، ومتابعة يومية للتقدم." />
+    <meta property="og:title" content="نطق — تعلم الإنجليزية والفرنسية والإسبانية" />
+    <meta property="og:description" content="تعلم الإنجليزية والفرنسية والإسبانية يومياً عبر محاضرات مركّزة، تقييم فوري للنطق، جدول للحروف، واختبارات شاملة." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#0F766E" />
@@ -16,6 +16,28 @@
     <meta name="apple-mobile-web-app-title" content="نطق" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('nutq_preferences_v1');
+          var prefs = raw ? JSON.parse(raw) : {};
+          var mode = prefs.themeMode || 'system';
+          var isDark = mode === 'dark' || (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var root = document.documentElement;
+          if (isDark) {
+            root.classList.add('dark');
+            root.dataset.theme = 'dark';
+            root.style.colorScheme = 'dark';
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', '#0B1214');
+          } else {
+            root.dataset.theme = 'light';
+            root.style.colorScheme = 'light';
+          }
+          if (prefs.fontScale) root.dataset.fontScale = prefs.fontScale;
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

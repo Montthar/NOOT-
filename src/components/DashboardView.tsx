@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   CloudCheck,
   Flame,
+  Languages,
   LogIn,
   Mic,
   PenLine,
@@ -22,10 +23,12 @@ import {
   TOTAL_TARGET_LECTURES,
   TOTAL_TARGET_WORDS,
 } from '../data/curriculum';
+import { getLangMeta, isEntryInLang, LANGUAGE_ORDER } from '../lib/lang';
 import { PWAInstallModalTrigger } from './PWAInstallModal';
-import type { AppTab, LearnerState, Lecture } from '../types';
+import type { AppTab, LearnerState, LearningLanguage, Lecture } from '../types';
 
 interface DashboardViewProps {
+  language: LearningLanguage;
   user: User | null;
   offlineMode?: boolean;
   authLoading: boolean;
@@ -33,14 +36,17 @@ interface DashboardViewProps {
   state: LearnerState;
   allLectures: Lecture[];
   onNavigate: (tab: AppTab) => void;
+  onChangeLanguage: (lang: LearningLanguage) => void;
   onOpenLecture: (lectureId: string) => void;
   onStartMilestoneExam: (startLecture: number, endLecture: number) => void;
   onStartSpeakingQuiz: () => void;
   onStartMistakesQuiz: () => void;
+  onOpenLetters: () => void;
   onUpdateDailyGoal: (goal: number) => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
+  language,
   user,
   offlineMode = false,
   authLoading,
@@ -48,12 +54,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   state,
   allLectures,
   onNavigate,
+  onChangeLanguage,
   onOpenLecture,
   onStartMilestoneExam,
   onStartSpeakingQuiz,
   onStartMistakesQuiz,
+  onOpenLetters,
   onUpdateDailyGoal,
 }) => {
+  const langMeta = getLangMeta(language);
+  const langLabel = langMeta.labelAr;
+  const effectiveDailyGoal = Math.max(10, state.dailyGoal || 10);
   const todayKey = getTodayKey();
   const todayLog = state.dailyLogs[todayKey] || {
     dateKey: todayKey,
@@ -65,13 +76,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     minutesSpent: 0,
   };
 
-  const goalPct = Math.min(100, Math.round((todayLog.wordsPracticed / Math.max(1, state.dailyGoal)) * 100));
+  const goalPct = Math.min(100, Math.round((todayLog.wordsPracticed / effectiveDailyGoal) * 100));
   const ringCircumference = 2 * Math.PI * 30;
   const ringOffset = ringCircumference - (goalPct / 100) * ringCircumference;
 
   const learnedWordsCount = Object.keys(state.wordProgress).length;
   const masteredWordsCount = Object.values(state.wordProgress).filter((w) => w.status === 'mastered').length;
-  const bundledWordsCount = getAllBundledWords(allLectures).length;
+  const bundledWordsCount = getAllBundledWords(allLectures, language).length;
   const targetWordsPct = Math.min(100, Math.round((learnedWordsCount / TOTAL_TARGET_WORDS) * 100));
   const totalQuizzesCount = state.quizResults.length;
   const passedQuizzesCount = state.quizResults.filter((q) => q.percentage >= 70).length;
@@ -111,17 +122,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="text-xs font-medium text-[#6B7280] flex flex-wrap items-center gap-2">
               <span>متابعة يومية مستمرة</span>
               <span aria-hidden="true">·</span>
-              <span className="tabular-nums">10 كلمات في كل محاضرة</span>
+              <span className="tabular-nums">10 كلمات فأكثر في كل محاضرة</span>
               <span aria-hidden="true">·</span>
               <span>اختبار أسبوعي كل 7 محاضرات</span>
             </div>
 
             <h1 className="text-2xl sm:text-4xl font-bold text-[#111827] leading-tight [text-wrap:balance]">
-              تعلّم الإنجليزية بالنطق الصحيح وبناء الجمل يوماً بعد يوم
+              تعلّم {langLabel} بالنطق الصحيح وبناء الجمل يوماً بعد يوم
             </h1>
 
             <p className="text-sm sm:text-base text-[#4B5563] leading-relaxed max-w-2xl">
-              استمع للفظ السليم، سجّل صوتك ليتحقق التطبيق من صحة نطقك، واكتب جملاً حقيقية بالعربية والإنجليزية في اختبارك الأسبوعي.
+              استمع للفظ السليم، سجّل صوتك أو استخدم الاستماع المباشر لفحص نطقك، واكتب جملاً حقيقية ب{langLabel} في اختبارك الأسبوعي.
             </p>
           </div>
 
@@ -158,12 +169,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="space-y-1">
                 <p className="text-xs text-white/80">هدفك اليومي</p>
                 <p className="text-xl font-bold tabular-nums">
-                  {todayLog.wordsPracticed} / {state.dailyGoal} كلمات
+                  {todayLog.wordsPracticed} / {effectiveDailyGoal} كلمات
                 </p>
                 <p className="text-xs text-white/85">
                   {goalPct >= 100
                     ? 'أحسنت — حققت هدف اليوم!'
-                    : `متبقٍ ${Math.max(0, state.dailyGoal - todayLog.wordsPracticed)} كلمات لإكمال اليوم`}
+                    : `متبقٍ ${Math.max(0, effectiveDailyGoal - todayLog.wordsPracticed)} كلمات لإكمال اليوم`}
                 </p>
               </div>
               <svg width="74" height="74" viewBox="0 0 74 74" className="shrink-0">
@@ -193,6 +204,50 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </svg>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Ordered 3-Language Learning Path: English -> French -> Spanish */}
+      <section className="rounded-2xl bg-white border border-[#E4E7EC] p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Languages className="w-4 h-4 text-[#0F766E] shrink-0" />
+            <h2 className="text-sm font-bold text-[#111827]">مسار التعلم المرتّب</h2>
+          </div>
+          <span className="text-xs text-[#6B7280]">ابدأ بالإنجليزية ← ثم الفرنسية ← ثم الإسبانية</span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          {LANGUAGE_ORDER.map((code, idx) => {
+            const meta = getLangMeta(code);
+            const active = language === code;
+            const learnedInLang = Object.values(state.wordProgress).filter((w) => isEntryInLang(w, code)).length;
+            return (
+              <button
+                key={code}
+                type="button"
+                onClick={() => onChangeLanguage(code)}
+                className={`rounded-xl border px-4 py-3 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#F0FDFA] border-[#0F766E] text-[#0F766E]'
+                    : 'bg-[#F7F8FA] border-[#E4E7EC] text-[#111827] hover:border-[#0F766E]'
+                }`}
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold flex items-center gap-1.5">
+                    <span className="font-ipa tabular-nums">{idx + 1}.</span>
+                    <span>{meta.labelAr}</span>
+                    <span className="font-ipa text-[11px] opacity-75">({meta.shortCode})</span>
+                  </p>
+                  <p className="text-[11px] text-[#6B7280] mt-0.5 tabular-nums">
+                    {learnedInLang} كلمة محفوظة
+                  </p>
+                </div>
+                <span className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${active ? 'text-[#0F766E]' : 'text-[#6B7280]'}`}>
+                  {active ? 'تتعلّم الآن' : 'انتقل ←'}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -317,8 +372,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </section>
 
-      {/* Quick Actions: Oral Speaking Test & Mistakes Retest */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* Quick Actions: Oral Speaking Test, Mistakes Retest & Spanish Alphabet Guide */}
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <button
+          type="button"
+          onClick={onOpenLetters}
+          className={`rounded-2xl border p-5 flex items-center justify-between gap-4 text-right transition-colors cursor-pointer ${
+            language === 'fr' || language === 'es'
+              ? 'bg-[#F0FDFA] border-[#99F6E4] hover:border-[#0F766E]'
+              : 'bg-white border-[#E4E7EC] hover:border-[#0F766E]'
+          }`}
+        >
+          <div className="space-y-1">
+            <p className="text-sm font-bold text-[#111827] flex items-center gap-2">
+              <Languages className="w-4 h-4 text-[#0F766E]" />
+              <span>جدول حروف الفرنسية والإسبانية</span>
+            </p>
+            <p className="text-xs text-[#4B5563]">
+              جدول شامل للحروف والنطق وطريقة الكتابة للغتين الفرنسية (26) والإسبانية (27) مع الصوت.
+            </p>
+          </div>
+          <span className="text-xs font-semibold text-[#0F766E] whitespace-nowrap shrink-0">
+            افتح الجدول
+          </span>
+        </button>
+
         <button
           type="button"
           onClick={onStartSpeakingQuiz}
@@ -350,7 +428,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 إعادة اختبار الأخطاء (
                 {
                   Object.values(state.wordProgress).filter(
-                    (w) => w.wrongCount > 0 || w.status === 'needs_review'
+                    (w) => isEntryInLang(w, language) && (w.wrongCount > 0 || w.status === 'needs_review')
                   ).length
                 }
                 )
@@ -376,13 +454,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <p className="text-xs text-[#6B7280]">عدد الكلمات التي تدرّبت عليها كل يوم</p>
             </div>
             <label className="flex items-center gap-2 text-xs text-[#4B5563]">
-              <span>الهدف اليومي:</span>
+              <span>الهدف اليومي (أقل شيء 10):</span>
               <select
-                value={state.dailyGoal}
+                value={effectiveDailyGoal}
                 onChange={(e) => onUpdateDailyGoal(Number(e.target.value))}
                 className="min-h-[36px] rounded-lg border border-[#E4E7EC] bg-[#F7F8FA] px-2.5 text-xs font-semibold text-[#111827] tabular-nums cursor-pointer"
               >
-                {[5, 10, 15, 20, 30].map((g) => (
+                {[10, 15, 20, 25, 30, 50].map((g) => (
                   <option key={g} value={g}>
                     {g} كلمات
                   </option>
@@ -396,7 +474,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               const count = state.dailyLogs[key]?.wordsPracticed || 0;
               const heightPct = Math.max(6, Math.round((count / maxDayWords) * 100));
               const isToday = key === todayKey;
-              const metGoal = count >= state.dailyGoal;
+              const metGoal = count >= effectiveDailyGoal;
               return (
                 <div key={key} className="flex flex-col items-center justify-end h-full gap-2">
                   <span className="text-xs font-semibold tabular-nums text-[#374151]">
@@ -463,7 +541,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {activeMilestone?.titleAr || 'الاختبار الأسبوعي 1 (المحاضرات 1–7)'}
               </h2>
               <p className="text-sm text-[#4B5563] leading-relaxed">
-                يشمل معاني الكلمات، النطق، وأسئلة <strong>ترجمة وبناء جمل من العربية إلى الإنجليزية</strong> بتصحيح ذكي فوري.
+                يشمل معاني الكلمات، النطق، وأسئلة <strong>ترجمة وبناء جمل من العربية إلى {langLabel}</strong> بتصحيح ذكي فوري.
               </p>
               <div className="pt-2 space-y-1.5">
                 <div className="flex items-center justify-between text-xs text-[#6B7280] tabular-nums">

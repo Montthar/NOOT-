@@ -13,9 +13,11 @@ import {
   Zap,
 } from 'lucide-react';
 import { buildMilestoneBlocks, getAllBundledWords } from '../data/curriculum';
-import { speakEnglish } from '../lib/audio';
+import { speakText } from '../lib/audio';
+import { getLangMeta, isEntryInLang } from '../lib/lang';
 import { PronunciationCoach } from './PronunciationCoach';
 import type {
+  LearningLanguage,
   Lecture,
   PronunciationFeedback,
   QuestionMode,
@@ -44,6 +46,7 @@ interface TranslateGrade {
 }
 
 interface QuizViewProps {
+  language: LearningLanguage;
   allLectures: Lecture[];
   completedLectureIds: string[];
   wordProgress: Record<string, WordProgressRecord>;
@@ -58,14 +61,43 @@ interface QuizViewProps {
   onFinishQuiz: (result: QuizResultRecord, outcomes: Array<{ word: VocabWord; correct: boolean }>) => void;
 }
 
-const MODE_OPTIONS: Array<{ key: QuestionMode; label: string; desc: string }> = [
-  { key: 'translate_sentence', label: 'ترجمة وتركيب جملة (عربي ← إنجليزي)', desc: 'يعطيك جملة عربية وتكتبها بالإنجليزية بتصحيح ذكي' },
-  { key: 'meaning_mc', label: 'اختيار المعنى الصحيح', desc: 'اختر المعنى العربي للكلمة الإنجليزية' },
-  { key: 'listen_pick', label: 'اسمع واختر الكلمة', desc: 'استمع للنطق ثم اختر الكلمة المطابقة' },
-  { key: 'fill_sentence', label: 'أكمل الجملة الناقصة', desc: 'ضع الكلمة المناسبة في سياق جملة حقيقية' },
-  { key: 'typing', label: 'اكتب الكلمة بالإنجليزية', desc: 'اكتب الكلمة إملائياً حسب معناها العربي' },
-  { key: 'speak', label: 'اختبار النطق بالصوت', desc: 'انطق الكلمة عبر الميكروفون وافحص دقتك' },
-];
+function getModeOptions(language: LearningLanguage): Array<{ key: QuestionMode; label: string; desc: string }> {
+  const meta = getLangMeta(language);
+  const langLabel = meta.labelAr;
+  const targetShort = meta.targetShort;
+  return [
+    {
+      key: 'translate_sentence',
+      label: `ترجمة وتركيب جملة (عربي ← ${targetShort})`,
+      desc: `يعطيك جملة عربية وتكتبها ب${langLabel} بتصحيح ذكي`,
+    },
+    {
+      key: 'meaning_mc',
+      label: 'اختيار المعنى الصحيح',
+      desc: `اختر المعنى العربي للكلمة ${langLabel}`,
+    },
+    {
+      key: 'listen_pick',
+      label: 'اسمع واختر الكلمة',
+      desc: 'استمع للنطق ثم اختر الكلمة المطابقة',
+    },
+    {
+      key: 'fill_sentence',
+      label: 'أكمل الجملة الناقصة',
+      desc: 'ضع الكلمة المناسبة في سياق جملة حقيقية',
+    },
+    {
+      key: 'typing',
+      label: `اكتب الكلمة ب${langLabel}`,
+      desc: 'اكتب الكلمة إملائياً حسب معناها العربي',
+    },
+    {
+      key: 'speak',
+      label: 'اختبار النطق بالصوت',
+      desc: 'انطق الكلمة عبر الميكروفون وافحص دقتك',
+    },
+  ];
+}
 
 function shuffle<T>(arr: T[]): T[] {
   const copy = [...arr];
@@ -76,8 +108,12 @@ function shuffle<T>(arr: T[]): T[] {
   return copy;
 }
 
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function makeBlankSentence(word: string, sentence: string): string {
-  const regex = new RegExp(`\\b${word}\\w*\\b`, 'i');
+  const regex = new RegExp(escapeRegExp(word), 'i');
   if (regex.test(sentence)) return sentence.replace(regex, '______');
   return `${sentence} (______ )`;
 }
@@ -129,6 +165,7 @@ function buildQuestionsFromWords(
 }
 
 export const QuizView: React.FC<QuizViewProps> = ({
+  language,
   allLectures,
   completedLectureIds,
   wordProgress,
@@ -136,14 +173,28 @@ export const QuizView: React.FC<QuizViewProps> = ({
   presetLaunch,
   onFinishQuiz,
 }) => {
-  const allBundledWords = useMemo(() => getAllBundledWords(allLectures), [allLectures]);
+  const langMeta = getLangMeta(language);
+  const langLabel = langMeta.labelAr;
+  const targetShort = langMeta.targetShort;
+  const modeOptions = useMemo(() => getModeOptions(language), [language]);
+  const allBundledWords = useMemo(
+    () => getAllBundledWords(allLectures, language),
+    [allLectures, language]
+  );
+  const langWordProgressEntries = useMemo(
+    () => Object.values(wordProgress).filter((w) => isEntryInLang(w, language)),
+    [language, wordProgress]
+  );
   const milestoneBlocks = useMemo(
     () => buildMilestoneBlocks(allLectures, completedLectureIds),
     [allLectures, completedLectureIds]
   );
 
   // Builder state
-  const [scope, setScope] = useState<string>('lecture:l1');
+  const [scope, setScope] = useState<string>(() => (allLectures[0] ? `lecture:${allLectures[0].id}` : 'all'));
+  useEffect(() => {
+    setScope(allLectures[0] ? `lecture:${allLectures[0].id}` : 'all');
+  }, [language, allLectures]);
   const [selectedModes, setSelectedModes] = useState<QuestionMode[]>([
     'translate_sentence',
     'meaning_mc',
@@ -196,7 +247,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
   const mistakeWords = useMemo(() => {
     const byWord = new Map<string, VocabWord>();
-    for (const entry of Object.values(wordProgress)) {
+    for (const entry of langWordProgressEntries) {
       if (entry.wrongCount > 0 || entry.status === 'needs_review') {
         byWord.set(entry.word.toLowerCase(), {
           id: entry.id,
@@ -209,6 +260,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
           exampleAr: entry.exampleAr,
           sentenceNote: entry.sentenceNote,
           lectureId: entry.lectureId,
+          lang: language,
         });
       }
     }
@@ -224,7 +276,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
       }
     }
     return Array.from(byWord.values());
-  }, [allBundledWords, quizResults, wordProgress]);
+  }, [allBundledWords, langWordProgressEntries, language, quizResults, wordProgress]);
 
   const startSpeakingExam = (lectureId?: string) => {
     if (lectureId) {
@@ -241,7 +293,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
         return;
       }
     }
-    const practicedWords = Object.values(wordProgress).map((w) => ({
+    const practicedWords = langWordProgressEntries.map((w) => ({
       id: w.id,
       word: w.word,
       arabicMeaning: w.arabicMeaning,
@@ -252,6 +304,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
       exampleAr: w.exampleAr,
       sentenceNote: w.sentenceNote,
       lectureId: w.lectureId,
+      lang: language,
     }));
     const pool = practicedWords.length >= 3 ? practicedWords : allBundledWords.slice(0, 10);
     launchQuiz(
@@ -338,14 +391,14 @@ export const QuizView: React.FC<QuizViewProps> = ({
       scopeLabel = 'جميع الكلمات';
     } else if (scope === 'weak') {
       const weakIds = new Set(
-        Object.values(wordProgress)
+        langWordProgressEntries
           .filter((w) => w.wrongCount > 0 || w.status === 'needs_review')
           .map((w) => w.id)
       );
       pool = allBundledWords.filter((w) => weakIds.has(w.id));
       scopeLabel = 'الكلمات التي تحتاج مراجعة';
     } else if (scope === 'saved') {
-      pool = Object.values(wordProgress).map((w) => ({
+      pool = langWordProgressEntries.map((w) => ({
         id: w.id,
         word: w.word,
         arabicMeaning: w.arabicMeaning,
@@ -356,6 +409,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
         exampleAr: w.exampleAr,
         sentenceNote: w.sentenceNote,
         lectureId: w.lectureId,
+        lang: language,
       }));
       scopeLabel = 'كلماتي المحفوظة';
     } else if (scope.startsWith('level:')) {
@@ -363,7 +417,11 @@ export const QuizView: React.FC<QuizViewProps> = ({
       pool = allBundledWords.filter((w) => w.level === lvl);
       scopeLabel = `كلمات المستوى ${lvl}`;
     } else if (scope === 'verbs') {
-      pool = allBundledWords.filter((w) => w.partOfSpeech.toLowerCase().includes('verb') || w.partOfSpeech.includes('فعل'));
+      pool = allBundledWords.filter(
+        (w) =>
+          w.partOfSpeech.toLowerCase().includes('verb') ||
+          w.partOfSpeech.includes('فعل')
+      );
       scopeLabel = 'الأفعال الشائعة';
     } else if (scope.startsWith('cycle:')) {
       const [, startStr, endStr] = scope.split(':');
@@ -511,7 +569,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
         id: 'skill-fill',
         category: 'skills',
         title: 'اختبار إكمال الجمل',
-        subtitle: 'ضع الكلمة الصحيحة داخل جملة إنجليزية حقيقية',
+        subtitle: `ضع الكلمة الصحيحة داخل جملة ${langMeta.adjAr} حقيقية`,
         count: 15,
         modes: ['fill_sentence'],
         pool: allBundledWords,
@@ -523,11 +581,11 @@ export const QuizView: React.FC<QuizViewProps> = ({
         id: 'skill-translate',
         category: 'skills',
         title: 'اختبار تركيب الجمل الذكي',
-        subtitle: 'يعطيك جملة عربية وتكتبها بالإنجليزية مع تصحيح فوري',
+        subtitle: `يعطيك جملة عربية وتكتبها ب${langLabel} مع تصحيح فوري`,
         count: 8,
         modes: ['translate_sentence'],
         pool: allBundledWords,
-        scopeLabel: 'تركيب الجمل (عربي ← إنجليزي)',
+        scopeLabel: `تركيب الجمل (عربي ← ${targetShort})`,
         accent: 'amber',
         icon: PenLine,
       },
@@ -582,7 +640,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
       },
     ];
     return items.filter((it) => it.pool.length > 0);
-  }, [allBundledWords, verbsPool]);
+  }, [allBundledWords, langLabel, langMeta.adjAr, targetShort, verbsPool]);
 
   // ---- Summary Screen ----
   if (summaryResult) {
@@ -680,6 +738,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
             arabicPrompt: q.word.exampleAr,
             userEnglish: textInput.trim(),
             targetWord: q.word.word,
+            lang: language,
           }),
         });
         const data = await res.json();
@@ -746,14 +805,14 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
         <div className="rounded-2xl bg-white border border-[#E4E7EC] p-6 sm:p-8 space-y-6">
           <p className="text-xs font-semibold text-[#0F766E]">
-            {activeQuiz.title} · {MODE_OPTIONS.find((m) => m.key === q.mode)?.label}
+            {activeQuiz.title} · {modeOptions.find((m) => m.key === q.mode)?.label}
           </p>
 
           {/* 1. Arabic -> English Sentence Translation Question */}
           {q.mode === 'translate_sentence' && (
             <div className="space-y-4">
               <div className="space-y-2">
-                <p className="text-sm text-[#4B5563]">اكتب هذه الجملة باللغة الإنجليزية:</p>
+                <p className="text-sm text-[#4B5563]">اكتب هذه الجملة ب{langLabel}:</p>
                 <h2 className="text-xl sm:text-2xl font-bold text-[#111827] leading-relaxed">
                   «{q.word.exampleAr}»
                 </h2>
@@ -773,9 +832,26 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   value={textInput}
                   disabled={answeredState.answered || isGradingTranslate}
                   onChange={(e) => setTextInput(e.target.value)}
-                  placeholder="Write your English sentence here..."
+                  placeholder={langMeta.sentencePlaceholder}
                   className="w-full rounded-xl border border-[#E4E7EC] bg-[#F7F8FA] p-4 font-latin text-base text-[#111827] placeholder:text-[#9CA3AF]"
                 />
+                {langMeta.accentKeys.length > 0 && !answeredState.answered && (
+                  <div className="flex flex-wrap items-center gap-1.5" dir="ltr">
+                    <span dir="rtl" className="text-[11px] text-[#6B7280] ml-1">
+                      حروف {langMeta.adjAr}:
+                    </span>
+                    {langMeta.accentKeys.map((ch) => (
+                      <button
+                        key={ch}
+                        type="button"
+                        onClick={() => setTextInput((prev) => prev + ch)}
+                        className="min-w-[30px] h-[30px] rounded-lg border border-[#E4E7EC] bg-white text-xs font-bold text-[#111827] hover:border-[#0F766E] hover:text-[#0F766E] cursor-pointer"
+                      >
+                        {ch}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {translateError && (
                   <p className="text-xs text-[#BE123C] flex items-center gap-1.5">
                     <AlertCircle className="w-4 h-4" />
@@ -827,7 +903,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                       <span className="text-xs text-[#6B7280]">الجملة الأنسب:</span>
                       <button
                         type="button"
-                        onClick={() => speakEnglish(answeredState.translateGrade!.idealEnglish)}
+                        onClick={() => speakText(answeredState.translateGrade!.idealEnglish, { lang: language })}
                         className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F766E] hover:underline cursor-pointer"
                       >
                         <Volume2 className="w-3.5 h-3.5" />
@@ -862,7 +938,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   </h2>
                   <button
                     type="button"
-                    onClick={() => speakEnglish(q.word.word)}
+                    onClick={() => speakText(q.word.word, { lang: language })}
                     className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-[#E4E7EC] hover:border-[#0F766E] text-[#0F766E] cursor-pointer"
                     aria-label="استماع"
                   >
@@ -905,7 +981,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 <p className="text-sm text-[#4B5563]">استمع جيداً ثم اختر الكلمة الصحيحة:</p>
                 <button
                   type="button"
-                  onClick={() => speakEnglish(q.word.word)}
+                  onClick={() => speakText(q.word.word, { lang: language })}
                   className="inline-flex items-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-[#0F766E] text-sm font-semibold text-white hover:bg-[#0D9488] cursor-pointer"
                 >
                   <Volume2 className="w-5 h-5" />
@@ -982,7 +1058,9 @@ export const QuizView: React.FC<QuizViewProps> = ({
           {q.mode === 'typing' && (
             <form onSubmit={handleCheckTyping} className="space-y-4">
               <div className="space-y-1">
-                <p className="text-sm text-[#4B5563]">اكتب الكلمة الإنجليزية التي تعني:</p>
+                <p className="text-sm text-[#4B5563]">
+                  اكتب الكلمة {langLabel} التي تعني:
+                </p>
                 <h2 className="text-2xl font-bold text-[#111827]">{q.word.arabicMeaning}</h2>
                 <p className="text-xs text-[#6B7280]">تلميح النطق: {q.word.arabicPronunciation}</p>
               </div>
@@ -992,9 +1070,26 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 value={textInput}
                 disabled={answeredState.answered}
                 onChange={(e) => setTextInput(e.target.value)}
-                placeholder="Type the word..."
+                placeholder={langMeta.typingPlaceholder}
                 className="w-full min-h-[48px] rounded-xl border border-[#E4E7EC] bg-[#F7F8FA] px-4 font-latin text-base text-[#111827]"
               />
+              {langMeta.accentKeys.length > 0 && !answeredState.answered && (
+                <div className="flex flex-wrap items-center gap-1.5" dir="ltr">
+                  <span dir="rtl" className="text-[11px] text-[#6B7280] ml-1">
+                    حروف {langMeta.adjAr}:
+                  </span>
+                  {langMeta.accentKeys.map((ch) => (
+                    <button
+                      key={ch}
+                      type="button"
+                      onClick={() => setTextInput((prev) => prev + ch)}
+                      className="min-w-[30px] h-[30px] rounded-lg border border-[#E4E7EC] bg-white text-xs font-bold text-[#111827] hover:border-[#0F766E] hover:text-[#0F766E] cursor-pointer"
+                    >
+                      {ch}
+                    </button>
+                  ))}
+                </div>
+              )}
               {!answeredState.answered && (
                 <button
                   type="submit"
@@ -1018,6 +1113,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
               </div>
               <PronunciationCoach
                 targetText={q.word.word}
+                language={language}
                 ipa={q.word.ipa}
                 arabicPronunciation={q.word.arabicPronunciation}
                 onResult={(fb) => recordAnswer(fb.isCorrect, { pronFeedback: fb })}
@@ -1072,9 +1168,9 @@ export const QuizView: React.FC<QuizViewProps> = ({
   return (
     <div className="space-y-8">
       <div className="space-y-1">
-        <h1 className="text-2xl sm:text-3xl font-bold text-[#111827]">الاختبارات والمراجعة</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold text-[#111827]">الاختبارات والمراجعة ({langLabel})</h1>
         <p className="text-sm text-[#4B5563]">
-          اختار ما تريد اختباره بحرية، أو خض <strong>الاختبار الأسبوعي الشامل كل 7 محاضرات</strong> مع أسئلة ترجمة وبناء جمل من العربية إلى الإنجليزية.
+          اختار ما تريد اختباره بحرية، أو خض <strong>الاختبار الأسبوعي الشامل كل 7 محاضرات</strong> مع أسئلة ترجمة وبناء جمل من العربية إلى {langLabel}.
         </p>
       </div>
 
@@ -1230,7 +1326,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                         }`}
                       >
                         <Icon className="w-3.5 h-3.5" />
-                        <span>{item.count} سؤال</span>
+                        <span>{Math.min(item.count, item.pool.length)} سؤال</span>
                       </span>
                       <span className="text-[#9CA3AF]">
                         {item.category === 'levels'
@@ -1272,7 +1368,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 المحاضرات {block.startLecture} إلى {block.endLecture}
               </h2>
               <p className="text-xs text-[#4B5563] tabular-nums">
-                مكتمل {block.completedCount} من {block.lectures.length} محاضرات · يتضمن أسئلة تركيب جملة (عربي ← إنجليزي)
+                مكتمل {block.completedCount} من {block.lectures.length} محاضرات · يتضمن أسئلة تركيب جملة (عربي ← {targetShort})
               </p>
             </div>
             <button
@@ -1315,7 +1411,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
             >
               {allLectures.map((l) => (
                 <option key={l.id} value={`lecture:${l.id}`}>
-                  المحاضرة {l.number}: {l.titleAr} (10 كلمات)
+                  المحاضرة {l.number}: {l.titleAr} ({l.words.length} كلمات)
                 </option>
               ))}
               {milestoneBlocks.map((b) => (
@@ -1329,7 +1425,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 </option>
               ))}
               <option value="verbs">الأفعال الشائعة ({verbsPool.length} فعل)</option>
-              <option value="saved">كلماتي المحفوظة ({Object.keys(wordProgress).length})</option>
+              <option value="saved">كلماتي المحفوظة ({langWordProgressEntries.length})</option>
               <option value="weak">الكلمات التي أخطأت فيها سابقاً</option>
               <option value="all">جميع الكلمات المتاحة ({allBundledWords.length})</option>
             </select>
@@ -1354,7 +1450,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
         <div className="space-y-2">
           <span className="text-xs font-semibold text-[#374151]">اختر أنواع الأسئلة:</span>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {MODE_OPTIONS.map((m) => {
+            {modeOptions.map((m) => {
               const active = selectedModes.includes(m.key);
               return (
                 <button

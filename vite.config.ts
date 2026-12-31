@@ -19,9 +19,9 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: base,
-          name: 'نطق — تعلم الإنجليزية',
+          name: 'نطق — تعلم الإنجليزية والفرنسية والإسبانية',
           short_name: 'نطق',
-          description: 'تطبيق تفاعلي لتعلم اللغة الإنجليزية مع مدرب نطق ذكي، 10 كلمات لكل محاضرة، اختبارات شاملة كل 7 محاضرات، قاموس شامل، ومتابعة يومية للتقدم.',
+          description: 'تطبيق تفاعلي لتعلم الإنجليزية والفرنسية والإسبانية مع مدرب نطق ذكي، جدول الحروف والتهجئة، اختبارات شاملة، قاموس مفتوح، ومتابعة يومية للتقدم.',
           theme_color: '#0F766E',
           background_color: '#F7F8FA',
           display: 'standalone',
@@ -32,19 +32,19 @@ export default defineConfig(() => {
           scope: base,
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: `${base}pwa-192x192.png`,
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: `${base}pwa-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: `${base}pwa-maskable-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -54,7 +54,7 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
-          navigateFallback: '/index.html',
+          navigateFallback: `${base}index.html`,
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {

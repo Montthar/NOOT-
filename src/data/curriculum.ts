@@ -1,30 +1,58 @@
 import { CURRICULUM_PART_1 } from './curriculumPart1';
 import { CURRICULUM_PART_2 } from './curriculumPart2';
 import { EXTRA_OFFLINE_WORDS } from './extraWords';
-import type { Lecture, VocabWord } from '../types';
+import { FRENCH_EXTRA_WORDS, FRENCH_LECTURES } from './frenchData';
+import { SPANISH_EXTRA_WORDS, SPANISH_LECTURES } from './spanishData';
+import { getEntryLang } from '../lib/lang';
+import type { LearningLanguage, Lecture, VocabWord } from '../types';
 
 export const BUNDLED_LECTURES: Lecture[] = [...CURRICULUM_PART_1, ...CURRICULUM_PART_2];
+export const BUNDLED_FRENCH_LECTURES: Lecture[] = FRENCH_LECTURES;
+export const BUNDLED_SPANISH_LECTURES: Lecture[] = SPANISH_LECTURES;
 
 export const MILESTONE_INTERVAL = 7;
 export const TOTAL_TARGET_WORDS = 10000;
 export const TOTAL_TARGET_LECTURES = 1000;
 
-export function getAllLectures(customLectures: Lecture[] = []): Lecture[] {
-  const merged = [...BUNDLED_LECTURES];
+export function getBundledLectures(lang: LearningLanguage = 'en'): Lecture[] {
+  if (lang === 'fr') return BUNDLED_FRENCH_LECTURES;
+  if (lang === 'es') return BUNDLED_SPANISH_LECTURES;
+  return BUNDLED_LECTURES;
+}
+
+export function getExtraOfflineWords(lang: LearningLanguage = 'en'): VocabWord[] {
+  if (lang === 'fr') return FRENCH_EXTRA_WORDS;
+  if (lang === 'es') return SPANISH_EXTRA_WORDS;
+  return EXTRA_OFFLINE_WORDS;
+}
+
+export function getAllLectures(
+  customLectures: Lecture[] = [],
+  lang: LearningLanguage = 'en'
+): Lecture[] {
+  const base = getBundledLectures(lang);
+  const merged = [...base];
   const seen = new Set(merged.map((l) => l.id));
   for (const l of customLectures) {
+    const lectureLang = getEntryLang(l);
+    if (lectureLang !== lang) continue;
     if (!seen.has(l.id)) {
-      merged.push(l);
+      merged.push({ ...l, lang: lectureLang });
       seen.add(l.id);
     }
   }
   return merged.sort((a, b) => a.number - b.number);
 }
 
-export function getAllBundledWords(lectures: Lecture[] = BUNDLED_LECTURES): VocabWord[] {
+export function getAllBundledWords(
+  lectures?: Lecture[],
+  lang: LearningLanguage = 'en'
+): VocabWord[] {
+  const sourceLectures = lectures ?? getBundledLectures(lang);
+  const extraBank = getExtraOfflineWords(lang);
   const list: VocabWord[] = [];
   const seenWords = new Set<string>();
-  for (const lecture of lectures) {
+  for (const lecture of sourceLectures) {
     for (const word of lecture.words) {
       const key = word.word.trim().toLowerCase();
       if (seenWords.has(key)) continue;
@@ -33,14 +61,15 @@ export function getAllBundledWords(lectures: Lecture[] = BUNDLED_LECTURES): Voca
         ...word,
         level: word.level || lecture.level,
         lectureId: lecture.id,
+        lang,
       });
     }
   }
-  for (const extra of EXTRA_OFFLINE_WORDS) {
+  for (const extra of extraBank) {
     const key = extra.word.trim().toLowerCase();
     if (!seenWords.has(key)) {
       seenWords.add(key);
-      list.push(extra);
+      list.push({ ...extra, lang });
     }
   }
   return list;

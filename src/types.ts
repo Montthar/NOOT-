@@ -1,3 +1,5 @@
+export type LearningLanguage = 'en' | 'fr' | 'es';
+
 export interface VocabWord {
   id: string;
   word: string;
@@ -11,6 +13,7 @@ export interface VocabWord {
   level?: string;
   synonyms?: string[];
   lectureId?: string;
+  lang?: LearningLanguage;
 }
 
 export interface Lecture {
@@ -23,6 +26,7 @@ export interface Lecture {
   grammarFocusAr: string;
   grammarPatternEn: string;
   words: VocabWord[];
+  lang?: LearningLanguage;
 }
 
 export type WordStatus = 'learning' | 'mastered' | 'needs_review';
@@ -128,4 +132,14 @@ export interface SentenceCheckFeedback {
   pronunciationHintAr: string;
 }
 
-export type AppTab = 'today' | 'lectures' | 'dictionary' | 'quiz' | 'sentences';
+export type ThemeMode = 'system' | 'light' | 'dark';
+export type FontScale = 'normal' | 'large' | 'xlarge';
+
+export type AppTab =
+  | 'today'
+  | 'lectures'
+  | 'dictionary'
+  | 'quiz'
+  | 'sentences'
+  | 'letters'
+  | 'settings';

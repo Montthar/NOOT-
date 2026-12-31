@@ -55,24 +55,42 @@ function safeJsonParse<T>(text: string | undefined, fallback?: T): T {
 
 const app = express();
 app.use(express.json({ limit: '10mb' }));
+app.use((_req, res, next) => {
+  res.setHeader('Permissions-Policy', 'microphone=(self)');
+  next();
+});
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
 });
 
-// 1. High-clarity English Pronunciation Audio (TTS)
+// 1. High-clarity English, French & Spanish Pronunciation Audio (TTS)
 app.post('/api/tts', async (req, res) => {
   try {
     const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
     const slow = Boolean(req.body?.slow);
+    const lang = req.body?.lang === 'fr' ? 'fr' : req.body?.lang === 'es' ? 'es' : 'en';
     const voice = typeof req.body?.voice === 'string' && ['Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr'].includes(req.body.voice)
       ? req.body.voice
       : 'Kore';
 
     if (!text || text.length > 260) {
-      res.status(400).json({ error: 'يرجى إرسال كلمة أو جملة إنجليزية صالحة (بحد أقصى 260 حرفاً).' });
+      res.status(400).json({ error: 'يرجى إرسال كلمة أو جملة صالحة (بحد أقصى 260 حرفاً).' });
       return;
     }
+
+    const style =
+      lang === 'fr'
+        ? slow
+          ? 'Speak French slowly, very clearly, articulating every pronounced syllable, nasal vowel, and liaisons for a French learner.'
+          : 'Clear, natural, neutral Parisian French pronunciation teacher.'
+        : lang === 'es'
+        ? slow
+          ? 'Speak Spanish slowly, very clearly, articulating every syllable and vowel for a Spanish learner.'
+          : 'Clear, natural, neutral Spanish pronunciation teacher.'
+        : slow
+        ? 'Speak slowly, very clearly, articulating every syllable and consonant for an English learner.'
+        : 'Clear, natural, neutral American English pronunciation teacher.';
 
     const interaction = await audioAi.interactions.create({
       model: 'gemini-3.8-flash-lite-tts',
@@ -83,9 +101,7 @@ app.post('/api/tts', async (req, res) => {
           annotations: [
             {
               type: 'speech_metadata',
-              style: slow
-                ? 'Speak slowly, very clearly, articulating every syllable and consonant for an English learner.'
-                : 'Clear, natural, neutral American English pronunciation teacher.',
+              style,
             },
           ],
         },
@@ -94,7 +110,7 @@ app.post('/api/tts', async (req, res) => {
       generation_config: {
         speech_config: [
           {
-            language: 'en-US',
+            language: lang === 'fr' ? 'fr-FR' : lang === 'es' ? 'es-ES' : 'en-US',
             voice,
           },
         ],
@@ -118,12 +134,15 @@ app.post('/api/tts', async (req, res) => {
   }
 });
 
-// 2. Real Audio Pronunciation Evaluation for Arabic Learners
+// 2. Real Audio Pronunciation Evaluation for Arabic Learners (English, French & Spanish)
 app.post('/api/pronunciation/check', async (req, res) => {
   try {
     const targetText = typeof req.body?.targetText === 'string' ? req.body.targetText.trim() : '';
-    const audioBase64 = typeof req.body?.audioBase64 === 'string' ? req.body.audioBase64.trim() : '';
+    const rawAudio = typeof req.body?.audioBase64 === 'string' ? req.body.audioBase64.trim() : '';
+    const audioBase64 = rawAudio.includes(',') ? rawAudio.split(',')[1].trim() : rawAudio;
     const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType.trim() : 'audio/webm';
+    const lang = req.body?.lang === 'fr' ? 'fr' : req.body?.lang === 'es' ? 'es' : 'en';
+    const langName = lang === 'fr' ? 'French' : lang === 'es' ? 'Spanish' : 'English';
 
     if (!targetText || targetText.length > 240) {
       res.status(400).json({ error: 'الكلمة أو الجملة المستهدفة غير صالحة.' });
@@ -138,13 +157,20 @@ app.post('/api/pronunciation/check', async (req, res) => {
     const baseMime = mimeType.split(';')[0].trim().toLowerCase();
     const safeMime = allowedMimes.includes(baseMime) ? baseMime : 'audio/webm';
 
+    const coachFocus =
+      lang === 'fr'
+        ? 'Focus on French sounds tricky for Arabic speakers (silent final consonants s/t/d/p/x/z, nasal vowels an/en/on/in, u vs ou, guttural French r, ch sounding like ش, oi sounding like وا, gn sounding like ني, and accents é/è/ê/ç).'
+        : lang === 'es'
+        ? 'Focus on Spanish sounds tricky for Arabic speakers (like rolling /r/ vs /rr/, /j/ sounding like Arabic خ, ñ sounding like ني, ll, clear pure vowels a/e/i/o/u, and stress accents).'
+        : 'Focus on English sounds tricky for Arabic speakers (like /p/ vs /b/, /v/ vs /f/, /θ/ /ð/, short vs long vowels, and word stress).';
+
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
       system_instruction:
-        'You are a warm, accurate English pronunciation coach helping native Arabic speakers. ' +
-        'Listen carefully to the user audio clip and compare what they actually pronounced against the target English text. ' +
+        `You are a warm, accurate ${langName} pronunciation coach helping native Arabic speakers. ` +
+        `Listen carefully to the user audio clip and compare what they actually pronounced against the target ${langName} text. ` +
         'Be fair and encouraging, yet honest: if the audio is silent, unrelated, or wrong, score low (0-45) and explain gently in Arabic. ' +
-        'Focus on sounds tricky for Arabic speakers (like /p/ vs /b/, /v/ vs /f/, /θ/ /ð/, short vs long vowels, and word stress). ' +
+        coachFocus + ' ' +
         'All explanation fields must be written in clear, natural Arabic.',
       input: [
         {
@@ -154,7 +180,7 @@ app.post('/api/pronunciation/check', async (req, res) => {
         },
         {
           type: 'text',
-          text: `Target English word or sentence: "${targetText}". Evaluate how accurately the speaker pronounced it.`,
+          text: `Target ${langName} word or sentence: "${targetText}". Evaluate how accurately the speaker pronounced it.`,
         },
       ],
       response_format: {
@@ -165,7 +191,7 @@ app.post('/api/pronunciation/check', async (req, res) => {
           properties: {
             score: { type: 'integer', description: 'Pronunciation accuracy score from 0 to 100.' },
             isCorrect: { type: 'boolean', description: 'True if score >= 75 and the word/sentence is clearly recognizable.' },
-            heardText: { type: 'string', description: 'Exact English words heard from the audio, or empty if silence.' },
+            heardText: { type: 'string', description: `Exact ${langName} words heard from the audio, or empty if silence.` },
             syllableBreakdown: { type: 'string', description: 'Syllables with stressed syllable in capitals, e.g. ex-AM-ple.' },
             stressTipAr: { type: 'string', description: 'Short Arabic tip about which syllable carries the stress.' },
             feedbackAr: { type: 'string', description: 'Clear Arabic verdict on how well it sounded.' },
@@ -207,23 +233,25 @@ app.post('/api/pronunciation/check', async (req, res) => {
   }
 });
 
-// 3. Open Dictionary Lookup (Any English word OR Arabic → English)
+// 3. Open Dictionary Lookup (English, French or Spanish <-> Arabic)
 app.post('/api/dictionary/lookup', async (req, res) => {
   try {
     const queryText = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
+    const lang = req.body?.lang === 'fr' ? 'fr' : req.body?.lang === 'es' ? 'es' : 'en';
+    const langName = lang === 'fr' ? 'French' : lang === 'es' ? 'Spanish' : 'English';
     if (!queryText || queryText.length > 80) {
-      res.status(400).json({ error: 'يرجى كتابة كلمة إنجليزية أو عربية صحيحة للبحث.' });
+      res.status(400).json({ error: 'يرجى كتابة كلمة صحيحة للبحث.' });
       return;
     }
 
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
       system_instruction:
-        'You are a comprehensive English-Arabic dictionary and pronunciation guide. ' +
-        'Given either an English word/phrase OR an Arabic word/phrase, return the exact English dictionary entry with accurate IPA, ' +
+        `You are a comprehensive ${langName}-Arabic dictionary and pronunciation guide. ` +
+        `Given either a ${langName} word/phrase OR an Arabic word/phrase, return the exact ${langName} dictionary entry with accurate IPA, ` +
         'clear Arabic phonetic transliteration (how an Arabic speaker pronounces it using Arabic letters with vowels/hints), ' +
         'precise Arabic meaning, common synonyms, a natural example sentence, its Arabic translation, and a concise practical sentence-building note in Arabic.',
-      input: `Look up and explain: "${queryText}"`,
+      input: `Look up and explain in ${langName}: "${queryText}"`,
       response_format: {
         type: 'text',
         mime_type: 'application/json',
@@ -238,7 +266,7 @@ app.post('/api/dictionary/lookup', async (req, res) => {
             level: { type: 'string', description: 'CEFR level A1, A2, B1, B2, C1, or C2.' },
             exampleEn: { type: 'string' },
             exampleAr: { type: 'string' },
-            sentenceNote: { type: 'string', description: 'Practical Arabic tip explaining how to use this word correctly in an English sentence.' },
+            sentenceNote: { type: 'string', description: `Practical Arabic tip explaining how to use this word correctly in a ${langName} sentence.` },
             synonyms: { type: 'array', items: { type: 'string' } },
           },
           required: [
@@ -267,26 +295,32 @@ app.post('/api/dictionary/lookup', async (req, res) => {
   }
 });
 
-// 4. Sentence Building & Grammar Feedback Coach
+// 4. Sentence Building & Grammar Feedback Coach (English, French & Spanish)
 app.post('/api/sentence/check', async (req, res) => {
   try {
     const sentence = typeof req.body?.sentence === 'string' ? req.body.sentence.trim() : '';
     const targetWord = typeof req.body?.targetWord === 'string' ? req.body.targetWord.trim() : '';
+    const lang = req.body?.lang === 'fr' ? 'fr' : req.body?.lang === 'es' ? 'es' : 'en';
+    const langName = lang === 'fr' ? 'French' : lang === 'es' ? 'Spanish' : 'English';
 
     if (!sentence || sentence.length < 2 || sentence.length > 360) {
-      res.status(400).json({ error: 'يرجى كتابة جملة إنجليزية صالحة (من 2 إلى 360 حرفاً).' });
+      res.status(400).json({ error: 'يرجى كتابة جملة صالحة (من 2 إلى 360 حرفاً).' });
       return;
     }
 
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
       system_instruction:
-        'You are a patient, crystal-clear English grammar and sentence-building teacher for Arabic speakers. ' +
-        'Evaluate the learner sentence carefully. Explain word order, verb tense, prepositions, articles (a/an/the), and naturalness in Arabic. ' +
+        `You are a patient, crystal-clear ${langName} grammar and sentence-building teacher for Arabic speakers. ` +
+        (lang === 'fr'
+          ? 'Evaluate the learner French sentence carefully. Explain word order, être vs avoir, gender/number agreement (le/la/les, un/une/des), negation (ne...pas), apostrophe elisions (j\'/l\'/d\'), accent marks (é/è/ê/à/ç), and naturalness in Arabic. '
+          : lang === 'es'
+          ? 'Evaluate the learner Spanish sentence carefully. Explain word order, ser vs estar, gender/number agreement (el/la/los/las), verb conjugation, accent marks, and naturalness in Arabic. '
+          : 'Evaluate the learner sentence carefully. Explain word order, verb tense, prepositions, articles (a/an/the), and naturalness in Arabic. ') +
         'If a target word is specified, also confirm whether it was used properly.',
       input: targetWord
-        ? `Target word: "${targetWord}". Learner sentence: "${sentence}". Check grammar, meaning, word order, and usage of the target word.`
-        : `Learner sentence: "${sentence}". Check grammar, meaning, and word order.`,
+        ? `Target word: "${targetWord}". Learner ${langName} sentence: "${sentence}". Check grammar, meaning, word order, and usage of the target word.`
+        : `Learner ${langName} sentence: "${sentence}". Check grammar, meaning, and word order.`,
       response_format: {
         type: 'text',
         mime_type: 'application/json',
@@ -330,33 +364,35 @@ app.post('/api/sentence/check', async (req, res) => {
   }
 });
 
-// 4b. Smart Arabic -> English Sentence Translation Exam Evaluator
+// 4b. Smart Arabic -> Target Language Sentence Translation Exam Evaluator
 app.post('/api/sentence/translate-check', async (req, res) => {
   try {
     const arabicPrompt = typeof req.body?.arabicPrompt === 'string' ? req.body.arabicPrompt.trim() : '';
     const userEnglish = typeof req.body?.userEnglish === 'string' ? req.body.userEnglish.trim() : '';
     const targetWord = typeof req.body?.targetWord === 'string' ? req.body.targetWord.trim() : '';
+    const lang = req.body?.lang === 'fr' ? 'fr' : req.body?.lang === 'es' ? 'es' : 'en';
+    const langName = lang === 'fr' ? 'French' : lang === 'es' ? 'Spanish' : 'English';
 
     if (!arabicPrompt || arabicPrompt.length > 260) {
       res.status(400).json({ error: 'الجملة العربية المطلوبة غير صالحة.' });
       return;
     }
     if (!userEnglish || userEnglish.length < 2 || userEnglish.length > 360) {
-      res.status(400).json({ error: 'يرجى كتابة الجملة بالإنجليزية أولاً.' });
+      res.status(400).json({ error: 'يرجى كتابة الجملة أولاً.' });
       return;
     }
 
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
       system_instruction:
-        'You are a very smart, fair, and encouraging English teacher grading an Arabic-to-English sentence translation exam for an Arabic speaker. ' +
-        'Compare the learner English sentence against the required Arabic sentence meaning. ' +
+        `You are a very smart, fair, and encouraging ${langName} teacher grading an Arabic-to-${langName} sentence translation exam for an Arabic speaker. ` +
+        `Compare the learner ${langName} sentence against the required Arabic sentence meaning. ` +
         'Accept valid synonyms and equivalent natural phrasings. Score fairly (0-100): isCorrect is true if score >= 70. ' +
         'Provide clear, practical Arabic feedback covering meaning match, grammar, verb tense, word order, and spelling.',
       input:
-        `Arabic prompt to translate into English: "${arabicPrompt}"\n` +
+        `Arabic prompt to translate into ${langName}: "${arabicPrompt}"\n` +
         (targetWord ? `Suggested vocabulary word: "${targetWord}"\n` : '') +
-        `Learner's English attempt: "${userEnglish}"`,
+        `Learner's ${langName} attempt: "${userEnglish}"`,
       response_format: {
         type: 'text',
         mime_type: 'application/json',
@@ -365,7 +401,7 @@ app.post('/api/sentence/translate-check', async (req, res) => {
           properties: {
             isCorrect: { type: 'boolean' },
             score: { type: 'integer', description: 'Accuracy score 0 to 100.' },
-            idealEnglish: { type: 'string', description: 'Most natural, clear English sentence matching the Arabic prompt.' },
+            idealEnglish: { type: 'string', description: `Most natural, clear ${langName} sentence matching the Arabic prompt.` },
             correctedAttempt: { type: 'string', description: 'Minimally corrected version of the learner attempt.' },
             summaryAr: { type: 'string', description: 'Concise smart Arabic verdict explaining what was right or missing.' },
             notesAr: {
@@ -404,10 +440,14 @@ app.post('/api/sentence/translate-check', async (req, res) => {
   }
 });
 
-// 5. Generate Additional 10-Word Lectures (Infinite Curriculum)
+// 5. Generate Additional 10–30 Word Lectures (Infinite Curriculum — English, French & Spanish)
 app.post('/api/lecture/generate', async (req, res) => {
   try {
     const lectureNumber = Number(req.body?.lectureNumber) || 15;
+    const lang = req.body?.lang === 'fr' ? 'fr' : req.body?.lang === 'es' ? 'es' : 'en';
+    const langName = lang === 'fr' ? 'French' : lang === 'es' ? 'Spanish' : 'English';
+    const rawCount = Number(req.body?.wordCount);
+    const wordCount = Number.isFinite(rawCount) ? Math.max(10, Math.min(30, Math.round(rawCount))) : 10;
     const topic = typeof req.body?.topic === 'string' && req.body.topic.trim()
       ? req.body.topic.trim().slice(0, 80)
       : 'المحادثة اليومية المتقدمة';
@@ -421,12 +461,12 @@ app.post('/api/lecture/generate', async (req, res) => {
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
       system_instruction:
-        'You are an expert English curriculum designer for Arabic-speaking learners. ' +
-        'Generate exactly 10 practical, distinct, high-value English words for one lecture, never repeating excluded words. ' +
+        `You are an expert ${langName} curriculum designer for Arabic-speaking learners. ` +
+        `Generate exactly ${wordCount} practical, distinct, high-value ${langName} words for one lecture, never repeating excluded words. ` +
         'Include accurate IPA, clear Arabic phonetic pronunciation, concise Arabic meaning, natural example sentence + Arabic translation, ' +
         'and a short practical Arabic sentence-building note for each word and for the overall lecture.',
       input:
-        `Create Lecture #${lectureNumber} about "${topic}" (CEFR level ${level}). ` +
+        `Create ${langName} Lecture #${lectureNumber} with exactly ${wordCount} words about "${topic}" (CEFR level ${level}). ` +
         (existingWords ? `Avoid repeating these words: ${existingWords}.` : ''),
       response_format: {
         type: 'text',
@@ -480,17 +520,19 @@ app.post('/api/lecture/generate', async (req, res) => {
       words: Array<Record<string, string>>;
     }>(interaction.output_text);
 
+    const prefix = lang === 'fr' ? `fr-l${lectureNumber}` : lang === 'es' ? `es-l${lectureNumber}` : `l${lectureNumber}`;
     res.json({
-      id: `l${lectureNumber}`,
+      id: prefix,
       number: lectureNumber,
       level,
       category: topic,
+      lang,
       titleAr: lecture.titleAr,
       subtitleAr: lecture.subtitleAr,
       grammarFocusAr: lecture.grammarFocusAr,
       grammarPatternEn: lecture.grammarPatternEn,
-      words: (lecture.words || []).slice(0, 10).map((w, idx) => ({
-        id: `l${lectureNumber}-w${idx + 1}`,
+      words: (lecture.words || []).slice(0, wordCount).map((w, idx) => ({
+        id: `${prefix}-w${idx + 1}`,
         word: String(w.word || ''),
         arabicMeaning: String(w.arabicMeaning || ''),
         ipa: String(w.ipa || ''),
@@ -499,6 +541,7 @@ app.post('/api/lecture/generate', async (req, res) => {
         exampleEn: String(w.exampleEn || ''),
         exampleAr: String(w.exampleAr || ''),
         sentenceNote: String(w.sentenceNote || ''),
+        lang,
       })),
     });
   } catch (err) {

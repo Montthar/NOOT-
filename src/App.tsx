@@ -8,6 +8,7 @@ import {
   LogIn,
   LogOut,
   PenLine,
+  Settings,
   WifiOff,
 } from 'lucide-react';
 import {
@@ -18,6 +19,7 @@ import {
 } from './lib/firebase';
 import {
   computeUpdatedStreak,
+  createEmptyState,
   loadCloudState,
   loadLocalState,
   saveCustomLecturesLocal,
@@ -29,6 +31,13 @@ import {
   syncWordToCloud,
 } from './lib/storage';
 import { getAllBundledWords, getAllLectures, getTodayKey, TOTAL_TARGET_WORDS } from './data/curriculum';
+import { getLangMeta, LANGUAGE_ORDER, normalizeLang } from './lib/lang';
+import {
+  applyPreferencesToDocument,
+  loadPreferences,
+  savePreferences,
+  type AppPreferences,
+} from './lib/preferences';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { DashboardView } from './components/DashboardView';
@@ -36,12 +45,14 @@ import { LecturesView } from './components/LecturesView';
 import { DictionaryView } from './components/DictionaryView';
 import { QuizView } from './components/QuizView';
 import { SentencesView } from './components/SentencesView';
+import { AlphabetGuideView } from './components/AlphabetGuideView';
+import { SettingsView } from './components/SettingsView';
 import { PWAInstallModalTrigger } from './components/PWAInstallModal';
-import { IS_OFFLINE_APP } from './lib/offline';
 import type {
   AppTab,
   DailyLogRecord,
   LearnerState,
+  LearningLanguage,
   Lecture,
   QuizResultRecord,
   QuizType,
@@ -49,6 +60,8 @@ import type {
   VocabWord,
   WordProgressRecord,
 } from './types';
+
+const LANG_STORAGE_KEY = 'nutq_selected_lang_v1';
 
 const NAV_ITEMS: Array<{ key: AppTab; label: string; icon: typeof CalendarCheck }> = [
   { key: 'today', label: 'اليوم', icon: CalendarCheck },
@@ -66,7 +79,20 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
   const [learnerState, setLearnerState] = useState<LearnerState>(() => loadLocalState());
+  const [preferences, setPreferences] = useState<AppPreferences>(() => loadPreferences());
+  const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() =>
+    applyPreferencesToDocument(loadPreferences())
+  );
+  const [selectedLang, setSelectedLang] = useState<LearningLanguage>(() => {
+    try {
+      return normalizeLang(localStorage.getItem(LANG_STORAGE_KEY));
+    } catch {
+      return 'en';
+    }
+  });
+  const langMeta = getLangMeta(selectedLang);
   const [activeTab, setActiveTab] = useState<AppTab>('today');
+  const [prevTab, setPrevTab] = useState<AppTab>('today');
   const [selectedLectureId, setSelectedLectureId] = useState<string | null>(null);
   const [sentenceTargetWord, setSentenceTargetWord] = useState('');
   const [quizPreset, setQuizPreset] = useState<{
@@ -77,23 +103,69 @@ export default function App() {
     nonce: number;
   } | null>(null);
 
+  // Apply theme & font scale immediately and follow OS dark/light changes live when mode === 'system'.
+  useEffect(() => {
+    setResolvedTheme(applyPreferencesToDocument(preferences));
+    if (preferences.themeMode !== 'system' || typeof window === 'undefined' || !window.matchMedia) {
+      return;
+    }
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => {
+      setResolvedTheme(applyPreferencesToDocument(preferences));
+    };
+    if (mq.addEventListener) {
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    }
+    mq.addListener(onChange);
+    return () => mq.removeListener(onChange);
+  }, [preferences]);
+
+  const handleUpdatePreferences = (patch: Partial<AppPreferences>) => {
+    setPreferences((prev) => {
+      const next = { ...prev, ...patch };
+      savePreferences(next);
+      setResolvedTheme(applyPreferencesToDocument(next));
+      return next;
+    });
+  };
+
+  const handleResetLocalProgress = () => {
+    const empty = createEmptyState(user?.displayName || 'متعلّم نطق');
+    setLearnerState(empty);
+    saveLocalState(empty);
+    saveCustomLecturesLocal([]);
+    try {
+      localStorage.removeItem('nutq_lecture_extra_counts_v1');
+    } catch {
+      // ignore
+    }
+    setSelectedLectureId(null);
+  };
+
+  const handleChangeLanguage = (next: LearningLanguage) => {
+    setSelectedLang(next);
+    setSelectedLectureId(null);
+    setSentenceTargetWord('');
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, next);
+    } catch {
+      // ignore
+    }
+  };
+
   const allLectures = useMemo(
-    () => getAllLectures(learnerState.customLectures),
-    [learnerState.customLectures]
+    () => getAllLectures(learnerState.customLectures, selectedLang),
+    [learnerState.customLectures, selectedLang]
   );
 
   const bundledWordsCount = useMemo(
-    () => getAllBundledWords(allLectures).length,
-    [allLectures]
+    () => getAllBundledWords(allLectures, selectedLang).length,
+    [allLectures, selectedLang]
   );
 
   // Boot Firestore connection check & auth listener
   useEffect(() => {
-    if (IS_OFFLINE_APP) {
-      setAuthReady(true);
-      return;
-    }
-
     testFirestoreConnection();
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
@@ -390,9 +462,10 @@ export default function App() {
   };
 
   const handleUpdateDailyGoal = (goal: number) => {
+    const safeGoal = Math.max(10, goal);
     let nextSnapshot!: LearnerState;
     setLearnerState((prev) => {
-      nextSnapshot = { ...prev, dailyGoal: goal };
+      nextSnapshot = { ...prev, dailyGoal: safeGoal };
       saveLocalState(nextSnapshot);
       return nextSnapshot;
     });
@@ -448,19 +521,31 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleOpenLetters = () => {
+    if (activeTab !== 'letters') setPrevTab(activeTab);
+    setActiveTab('letters');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenSettings = () => {
+    if (activeTab !== 'settings') setPrevTab(activeTab);
+    setActiveTab('settings');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
     <ErrorBoundary>
       <div className="min-h-screen bg-[#F7F8FA] text-[#111827] flex flex-col" dir="rtl">
         {/* Top Bar Contract: 3 zones — Brand | 5 single-line nav links | Primary action */}
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E4E7EC]">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-8">
+          <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-6 lg:gap-8">
             <button
               type="button"
               onClick={() => {
                 setActiveTab('today');
                 setSelectedLectureId(null);
               }}
-              className="text-xl font-bold tracking-tight text-[#0F766E] whitespace-nowrap shrink-0 cursor-pointer"
+              className="text-lg sm:text-xl font-bold tracking-tight text-[#0F766E] whitespace-nowrap shrink-0 cursor-pointer"
             >
               نطق
             </button>
@@ -486,32 +571,71 @@ export default function App() {
               })}
             </nav>
 
-            <div className="flex items-center gap-2.5 shrink-0">
-              {!IS_OFFLINE_APP && <PWAInstallModalTrigger variant="compact" />}
-              {IS_OFFLINE_APP ? (
-                <span className="text-xs font-semibold text-[#0F766E]">يعمل دون إنترنت</span>
-              ) : user ? (
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <div
+                role="group"
+                aria-label="اختر اللغة بترتيب التعلم"
+                className="inline-flex items-center rounded-xl bg-[#F1F5F9] p-0.5 border border-[#E4E7EC]"
+              >
+                {LANGUAGE_ORDER.map((code) => {
+                  const meta = getLangMeta(code);
+                  const active = selectedLang === code;
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => handleChangeLanguage(code)}
+                      className={`min-h-[34px] px-2 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                        active
+                          ? 'bg-white text-[#0F766E] shadow-sm'
+                          : 'text-[#6B7280] hover:text-[#111827]'
+                      }`}
+                    >
+                      {meta.shortCode} <span className="hidden sm:inline">{meta.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={handleOpenSettings}
+                aria-label="الإعدادات"
+                title="الإعدادات والمظهر"
+                className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl border transition-colors cursor-pointer shrink-0 ${
+                  activeTab === 'settings'
+                    ? 'bg-[#F0FDFA] border-[#0F766E] text-[#0F766E]'
+                    : 'bg-[#F7F8FA] border-[#E4E7EC] text-[#4B5563] hover:border-[#0F766E] hover:text-[#0F766E]'
+                }`}
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+              <div className="hidden sm:block">
+                <PWAInstallModalTrigger variant="compact" />
+              </div>
+              {user ? (
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#F1F5F9] text-xs font-semibold text-[#111827] hover:bg-[#E2E8F0] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-[#F1F5F9] text-xs font-semibold text-[#111827] hover:bg-[#E2E8F0] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   title={user.email || 'حسابك'}
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span className="max-w-[110px] truncate hidden sm:inline">
                     {user.email?.split('@')[0] || 'خروج'}
                   </span>
-                  <span className="sm:hidden">خروج</span>
+                  <span className="hidden xs:inline sm:hidden">خروج</span>
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={handleSignIn}
                   disabled={!authReady || authLoading}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-xl bg-[#0F766E] text-xs font-semibold text-white hover:bg-[#0D9488] disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  aria-label="حفظ بإيميلي"
+                  className="inline-flex items-center gap-1.5 min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-4 py-1.5 rounded-xl bg-[#0F766E] text-xs font-semibold text-white hover:bg-[#0D9488] disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <LogIn className="w-3.5 h-3.5" />
-                  <span>حفظ بإيميلي</span>
+                  <span className="hidden sm:inline">حفظ بإيميلي</span>
+                  <span className="sm:hidden">دخول</span>
                 </button>
               )}
             </div>
@@ -519,12 +643,7 @@ export default function App() {
         </header>
 
         {/* Notices */}
-        {IS_OFFLINE_APP ? (
-          <div className="bg-[#FFFBEB] border-b border-[#FDE68A] px-4 py-2 text-center text-xs font-medium text-[#92400E] flex items-center justify-center gap-2">
-            <WifiOff className="w-3.5 h-3.5 shrink-0" />
-            <span>نسخة دون اتصال: المحاضرات والتقدم محفوظان على هذا الجهاز. ميزات الذكاء الاصطناعي تحتاج إنترنت.</span>
-          </div>
-        ) : !isOnline && (
+        {!isOnline && (
           <div className="bg-[#FFFBEB] border-b border-[#FDE68A] px-4 py-2 text-center text-xs font-medium text-[#92400E] flex items-center justify-center gap-2">
             <WifiOff className="w-3.5 h-3.5 shrink-0" />
             <span>أنت غير متصل بالإنترنت — الكلمات والمحاضرات الجاهزة متاحة، وسيُزامن تقدمك عند عودة الاتصال.</span>
@@ -550,23 +669,26 @@ export default function App() {
         <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-24 md:pb-12">
           {activeTab === 'today' && (
             <DashboardView
+              language={selectedLang}
               user={user}
-              offlineMode={IS_OFFLINE_APP}
               authLoading={authLoading}
               onSignIn={handleSignIn}
               state={learnerState}
               allLectures={allLectures}
               onNavigate={(tab) => setActiveTab(tab)}
+              onChangeLanguage={handleChangeLanguage}
               onOpenLecture={handleOpenLecture}
               onStartMilestoneExam={handleStartMilestoneExam}
               onStartSpeakingQuiz={() => handleStartSpeakingQuiz()}
               onStartMistakesQuiz={handleStartMistakesQuiz}
+              onOpenLetters={handleOpenLetters}
               onUpdateDailyGoal={handleUpdateDailyGoal}
             />
           )}
 
           {activeTab === 'lectures' && (
             <LecturesView
+              language={selectedLang}
               allLectures={allLectures}
               selectedLectureId={selectedLectureId}
               completedLectureIds={learnerState.completedLectureIds}
@@ -579,22 +701,26 @@ export default function App() {
               onStartMilestoneExam={handleStartMilestoneExam}
               onAddCustomLecture={handleAddCustomLecture}
               onPracticeWordInSentence={handlePracticeWordInSentence}
+              onOpenLetters={handleOpenLetters}
             />
           )}
 
           {activeTab === 'dictionary' && (
             <DictionaryView
+              language={selectedLang}
               allLectures={allLectures}
               wordProgress={learnerState.wordProgress}
               onSaveWord={(word, mastered, score) =>
-                handleMarkWord(word, word.lectureId || 'custom', mastered, score)
+                handleMarkWord(word, word.lectureId || langMeta.customLectureId, mastered, score)
               }
               onPracticeWordInSentence={handlePracticeWordInSentence}
+              onOpenLetters={handleOpenLetters}
             />
           )}
 
           {activeTab === 'quiz' && (
             <QuizView
+              language={selectedLang}
               allLectures={allLectures}
               completedLectureIds={learnerState.completedLectureIds}
               wordProgress={learnerState.wordProgress}
@@ -606,9 +732,46 @@ export default function App() {
 
           {activeTab === 'sentences' && (
             <SentencesView
+              language={selectedLang}
               initialTargetWord={sentenceTargetWord}
               history={learnerState.sentenceFeedback}
               onSaveFeedback={handleSaveSentenceFeedback}
+              onOpenLetters={handleOpenLetters}
+            />
+          )}
+
+          {activeTab === 'letters' && (
+            <AlphabetGuideView
+              initialLang={selectedLang}
+              onBack={() => {
+                setActiveTab(prevTab === 'letters' ? 'today' : prevTab);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          )}
+
+          {activeTab === 'settings' && (
+            <SettingsView
+              preferences={preferences}
+              resolvedTheme={resolvedTheme}
+              selectedLang={selectedLang}
+              dailyGoal={learnerState.dailyGoal}
+              learnedWordsCount={Object.keys(learnerState.wordProgress).length}
+              completedLecturesCount={learnerState.completedLectureIds.length}
+              customLecturesCount={learnerState.customLectures.length}
+              user={user}
+              authLoading={authLoading}
+              onUpdatePreferences={handleUpdatePreferences}
+              onChangeLanguage={handleChangeLanguage}
+              onUpdateDailyGoal={handleUpdateDailyGoal}
+              onSignIn={handleSignIn}
+              onSignOut={handleSignOut}
+              onOpenLetters={handleOpenLetters}
+              onResetLocalProgress={handleResetLocalProgress}
+              onBack={() => {
+                setActiveTab(prevTab === 'settings' ? 'today' : prevTab);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
             />
           )}
         </main>
@@ -616,9 +779,9 @@ export default function App() {
         {/* Quiet Footer (Desktop) */}
         <footer className="hidden md:block border-t border-[#E4E7EC] bg-white py-5">
           <div className="max-w-6xl mx-auto px-6 lg:px-8 flex items-center justify-between text-xs text-[#6B7280]">
-            <span>نطق — تعلم اللغة الإنجليزية خطوة بخطوة</span>
+            <span>نطق — تعلم الإنجليزية ثم الفرنسية ثم الإسبانية خطوة بخطوة</span>
             <span className="tabular-nums">
-              {allLectures.length} محاضرة · {bundledWordsCount.toLocaleString('en-US')} كلمة بدون نت · هدف {TOTAL_TARGET_WORDS.toLocaleString('en-US')} كلمة
+              {langMeta.labelAr}: {allLectures.length} محاضرة · {bundledWordsCount.toLocaleString('en-US')} كلمة بدون نت · هدف {TOTAL_TARGET_WORDS.toLocaleString('en-US')} كلمة
             </span>
           </div>
         </footer>

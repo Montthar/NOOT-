@@ -4,18 +4,61 @@ import {
   Award,
   CheckCircle2,
   ChevronLeft,
+  Languages,
   Loader2,
   Mic,
   Plus,
   Volume2,
   BookOpen,
 } from 'lucide-react';
-import { buildMilestoneBlocks, TOTAL_TARGET_LECTURES, TOTAL_TARGET_WORDS } from '../data/curriculum';
-import { speakEnglish } from '../lib/audio';
+import {
+  buildMilestoneBlocks,
+  getExtraOfflineWords,
+  TOTAL_TARGET_LECTURES,
+  TOTAL_TARGET_WORDS,
+} from '../data/curriculum';
+import { speakText } from '../lib/audio';
+import { getLangMeta } from '../lib/lang';
 import { PronunciationCoach } from './PronunciationCoach';
-import type { Lecture, PronunciationFeedback, VocabWord, WordProgressRecord } from '../types';
+import { WordSpellingGuide } from './WordSpellingGuide';
+import type { LearningLanguage, Lecture, PronunciationFeedback, VocabWord, WordProgressRecord } from '../types';
+
+const EXTRA_COUNTS_KEY = 'nutq_lecture_extra_counts_v1';
+
+function loadExtraCounts(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(EXTRA_COUNTS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function getExpandedLectureWords(
+  lecture: Lecture,
+  language: LearningLanguage,
+  extraCount: number
+): VocabWord[] {
+  const baseWords = lecture.words.map((w) => ({ ...w, lectureId: lecture.id, lang: language }));
+  if (!extraCount || extraCount <= 0) return baseWords;
+  const bank = getExtraOfflineWords(language);
+  const existing = new Set(baseWords.map((w) => w.word.trim().toLowerCase()));
+  const startIdx = (lecture.number * 13) % Math.max(1, bank.length);
+  const added: VocabWord[] = [];
+  for (let i = 0; i < bank.length && added.length < extraCount; i++) {
+    const cand = bank[(startIdx + i) % bank.length];
+    const key = cand.word.trim().toLowerCase();
+    if (existing.has(key)) continue;
+    existing.add(key);
+    added.push({ ...cand, lectureId: lecture.id, lang: language });
+  }
+  return [...baseWords, ...added];
+}
 
 interface LecturesViewProps {
+  language: LearningLanguage;
   allLectures: Lecture[];
   selectedLectureId: string | null;
   completedLectureIds: string[];
@@ -28,9 +71,11 @@ interface LecturesViewProps {
   onStartMilestoneExam: (startLecture: number, endLecture: number) => void;
   onAddCustomLecture: (lecture: Lecture) => void;
   onPracticeWordInSentence: (word: string) => void;
+  onOpenLetters?: () => void;
 }
 
 export const LecturesView: React.FC<LecturesViewProps> = ({
+  language,
   allLectures,
   selectedLectureId,
   completedLectureIds,
@@ -43,17 +88,42 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
   onStartMilestoneExam,
   onAddCustomLecture,
   onPracticeWordInSentence,
+  onOpenLetters,
 }) => {
+  const langMeta = getLangMeta(language);
+  const langLabel = langMeta.labelAr;
   const [activeWordIdx, setActiveWordIdx] = useState(0);
   const [genTopic, setGenTopic] = useState('');
   const [genLevel, setGenLevel] = useState('B1');
+  const [genWordCount, setGenWordCount] = useState<number>(10);
   const [isGenerating, setIsGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
   const [showGenerator, setShowGenerator] = useState(false);
+  const [extraCounts, setExtraCounts] = useState<Record<string, number>>(() => loadExtraCounts());
+
+  const handleExpandLectureWords = (lectureId: string, addBy: number) => {
+    setExtraCounts((prev) => {
+      const next = { ...prev, [lectureId]: Math.min(40, (prev[lectureId] || 0) + addBy) };
+      try {
+        localStorage.setItem(EXTRA_COUNTS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const selectedLecture = useMemo(
     () => allLectures.find((l) => l.id === selectedLectureId) || null,
     [allLectures, selectedLectureId]
+  );
+
+  const selectedLectureWords = useMemo(
+    () =>
+      selectedLecture
+        ? getExpandedLectureWords(selectedLecture, language, extraCounts[selectedLecture.id] || 0)
+        : [],
+    [extraCounts, language, selectedLecture]
   );
 
   const milestoneBlocks = useMemo(
@@ -75,7 +145,9 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
           lectureNumber: nextNum,
           topic: genTopic.trim() || 'المحادثة اليومية المتقدمة',
           level: genLevel,
+          wordCount: Math.max(10, Math.min(30, genWordCount)),
           existingWords,
+          lang: language,
         }),
       });
       const data = await res.json();
@@ -98,13 +170,14 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
 
   // ---- Lecture Study Room ----
   if (selectedLecture) {
-    const safeIdx = Math.min(activeWordIdx, Math.max(0, selectedLecture.words.length - 1));
-    const currentWord = selectedLecture.words[safeIdx];
+    const safeIdx = Math.min(activeWordIdx, Math.max(0, selectedLectureWords.length - 1));
+    const currentWord = selectedLectureWords[safeIdx];
     const progressEntry = currentWord ? wordProgress[currentWord.id] : undefined;
     const isCompleted = completedLectureIds.includes(selectedLecture.id);
-    const masteredInLecture = selectedLecture.words.filter(
+    const masteredInLecture = selectedLectureWords.filter(
       (w) => wordProgress[w.id]?.status === 'mastered'
     ).length;
+    const extraAddedHere = extraCounts[selectedLecture.id] || 0;
 
     const handlePronunciationResult = (fb: PronunciationFeedback) => {
       if (!currentWord) return;
@@ -136,7 +209,7 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
             <span aria-hidden="true">·</span>
             <span>{selectedLecture.level}</span>
             <span aria-hidden="true">·</span>
-            <span>{masteredInLecture} / {selectedLecture.words.length} كلمات متقنة</span>
+            <span>{masteredInLecture} / {selectedLectureWords.length} كلمات متقنة</span>
           </div>
         </div>
 
@@ -189,11 +262,12 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
           </div>
         </div>
 
-        {/* 10-Word Split Workspace */}
+        {/* 10+ Word Split Workspace */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Word List Rail (10 Words) */}
+          {/* Word List Rail (10+ Words) */}
           <div className="lg:col-span-4 rounded-2xl bg-white border border-[#E4E7EC] divide-y divide-[#F1F5F9] overflow-hidden">
-            {selectedLecture.words.map((w, idx) => {
+            <div className="max-h-[540px] overflow-y-auto divide-y divide-[#F1F5F9]">
+            {selectedLectureWords.map((w, idx) => {
               const prog = wordProgress[w.id];
               const isSelected = idx === safeIdx;
               const isMastered = prog?.status === 'mastered';
@@ -220,7 +294,12 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
                         {w.word}
                       </span>
                     </div>
-                    <p className="text-xs text-[#6B7280] mr-7 truncate">{w.arabicMeaning}</p>
+                    <p className="text-xs text-[#4B5563] mr-7 truncate">
+                      {w.arabicMeaning}
+                      {w.arabicPronunciation && (
+                        <span className="text-[#0F766E] mr-1.5">· {w.arabicPronunciation}</span>
+                      )}
+                    </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     {prog?.pronunciationScore ? (
@@ -233,6 +312,25 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
                 </button>
               );
             })}
+            </div>
+            {extraAddedHere < 40 && (
+              <div className="p-3 bg-[#F7F8FA] flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleExpandLectureWords(selectedLecture.id, 5)}
+                  className="flex-1 min-h-[38px] px-2.5 rounded-xl border border-[#E4E7EC] bg-white text-xs font-semibold text-[#0F766E] hover:border-[#0F766E] cursor-pointer whitespace-nowrap"
+                >
+                  + أضف 5 كلمات
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExpandLectureWords(selectedLecture.id, 10)}
+                  className="flex-1 min-h-[38px] px-2.5 rounded-xl bg-[#0F766E] text-xs font-semibold text-white hover:bg-[#0D9488] cursor-pointer whitespace-nowrap"
+                >
+                  + أضف 10 كلمات
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Active Word Detail + Pronunciation Coach */}
@@ -241,7 +339,7 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#F1F5F9] pb-5">
                 <div className="space-y-2">
                   <p className="text-xs text-[#6B7280]">
-                    الكلمة {safeIdx + 1} من {selectedLecture.words.length} · {currentWord.partOfSpeech}
+                    الكلمة {safeIdx + 1} من {selectedLectureWords.length} · {currentWord.partOfSpeech}
                   </p>
                   <h2 dir="ltr" className="font-latin text-3xl sm:text-4xl font-bold text-[#111827]">
                     {currentWord.word}
@@ -266,9 +364,17 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
               {/* Pronunciation Studio */}
               <PronunciationCoach
                 targetText={currentWord.word}
+                language={language}
                 ipa={currentWord.ipa}
                 arabicPronunciation={currentWord.arabicPronunciation}
                 onResult={handlePronunciationResult}
+              />
+
+              {/* Spelling & Writing Guide (letter-by-letter + dictation) */}
+              <WordSpellingGuide
+                word={currentWord.word}
+                language={language}
+                onOpenAlphabetGuide={onOpenLetters}
               />
 
               {/* Example Sentence & Audio */}
@@ -277,7 +383,7 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
                   <span className="text-xs font-semibold text-[#6B7280]">مثال في جملة</span>
                   <button
                     type="button"
-                    onClick={() => speakEnglish(currentWord.exampleEn)}
+                    onClick={() => speakText(currentWord.exampleEn, { lang: language })}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E] hover:underline cursor-pointer"
                   >
                     <Volume2 className="w-3.5 h-3.5" />
@@ -310,7 +416,7 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      if (safeIdx < selectedLecture.words.length - 1) {
+                      if (safeIdx < selectedLectureWords.length - 1) {
                         setActiveWordIdx(safeIdx + 1);
                       } else {
                         onStartLectureQuiz(selectedLecture.id);
@@ -318,7 +424,7 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
                     }}
                     className="min-h-[44px] px-5 py-2 rounded-xl bg-[#0F766E] text-sm font-semibold text-white hover:bg-[#0D9488] cursor-pointer"
                   >
-                    {safeIdx < selectedLecture.words.length - 1 ? 'الكلمة التالية' : 'ابدأ اختبار المحاضرة'}
+                    {safeIdx < selectedLectureWords.length - 1 ? 'الكلمة التالية' : 'ابدأ اختبار المحاضرة'}
                   </button>
                 </div>
 
@@ -343,23 +449,35 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#111827]">خطة المحاضرات</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#111827]">خطة المحاضرات ({langLabel})</h1>
           <p className="text-sm text-[#4B5563]">
-            كل محاضرة تحتوي على 10 كلمات مع نطقها الصوتي وملاحظات تكوين الجمل. بعد كل 7 محاضرات يفتح اختبارك الأسبوعي الشامل.
+            كل محاضرة تبدأ من 10 كلمات (أقل شيء 10) وتستطيع زيادة الكلمات داخلها أو عند إنشاء محاضرة جديدة. بعد كل 7 محاضرات يفتح اختبارك الأسبوعي.
           </p>
           <p className="text-xs text-[#6B7280] tabular-nums pt-0.5">
             {allLectures.length} محاضرة جاهزة من هدف {TOTAL_TARGET_LECTURES} محاضرة ({TOTAL_TARGET_WORDS.toLocaleString('en-US')} كلمة) — أنشئ محاضرات جديدة في أي موضوع.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowGenerator((v) => !v)}
-          className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0F766E] text-sm font-semibold text-white hover:bg-[#0D9488] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-4 h-4" />
-          <span>إنشاء محاضرة ذكية جديدة</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {(language === 'fr' || language === 'es') && onOpenLetters && (
+            <button
+              type="button"
+              onClick={onOpenLetters}
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#F0FDFA] border border-[#99F6E4] text-sm font-semibold text-[#0F766E] hover:bg-[#CCFBF1] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Languages className="w-4 h-4" />
+              <span>جدول حروف {langLabel}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowGenerator((v) => !v)}
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0F766E] text-sm font-semibold text-white hover:bg-[#0D9488] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>إنشاء محاضرة ذكية جديدة</span>
+          </button>
+        </div>
       </div>
 
       {showGenerator && (
@@ -368,9 +486,9 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
           className="rounded-2xl bg-white border border-[#E4E7EC] p-5 sm:p-6 space-y-4"
         >
           <div className="space-y-1">
-            <h2 className="text-base font-bold text-[#111827]">توليد محاضرة جديدة (10 كلمات)</h2>
+            <h2 className="text-base font-bold text-[#111827]">توليد محاضرة جديدة ({genWordCount} كلمة — أقل شيء 10)</h2>
             <p className="text-xs text-[#6B7280]">
-              اكتب أي موضوع تريده (مثل: الطب، البرمجة، المطعم، مقابلة العمل) وسيُنشئ المعلم الذكي محاضرة كاملة جديدة.
+              اكتب أي موضوع تريده (مثل: الطب، البرمجة، المطعم، مقابلة العمل) واختر عدد الكلمات من 10 إلى 30.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
@@ -379,7 +497,7 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
               value={genTopic}
               onChange={(e) => setGenTopic(e.target.value)}
               placeholder="مثال: المحادثة في المطعم أو مقابلة عمل..."
-              className="sm:col-span-7 min-h-[44px] rounded-xl border border-[#E4E7EC] bg-[#F7F8FA] px-4 text-sm text-[#111827] placeholder:text-[#9CA3AF]"
+              className="sm:col-span-5 min-h-[44px] rounded-xl border border-[#E4E7EC] bg-[#F7F8FA] px-4 text-sm text-[#111827] placeholder:text-[#9CA3AF]"
             />
             <select
               value={genLevel}
@@ -392,13 +510,25 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
                 </option>
               ))}
             </select>
+            <select
+              value={genWordCount}
+              onChange={(e) => setGenWordCount(Math.max(10, Number(e.target.value)))}
+              aria-label="عدد الكلمات"
+              className="sm:col-span-2 min-h-[44px] rounded-xl border border-[#E4E7EC] bg-[#F7F8FA] px-3 text-sm font-medium text-[#111827] tabular-nums"
+            >
+              {[10, 15, 20, 25, 30].map((c) => (
+                <option key={c} value={c}>
+                  {c} كلمة
+                </option>
+              ))}
+            </select>
             <button
               type="submit"
               disabled={isGenerating}
               className="sm:col-span-3 min-h-[44px] rounded-xl bg-[#0F766E] text-sm font-semibold text-white hover:bg-[#0D9488] disabled:opacity-60 inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               {isGenerating && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>{isGenerating ? 'جاري الإنشاء...' : 'توليد 10 كلمات'}</span>
+              <span>{isGenerating ? 'جاري الإنشاء...' : `توليد ${genWordCount} كلمة`}</span>
             </button>
           </div>
           {genError && <p className="text-xs text-[#BE123C]">{genError}</p>}
@@ -435,9 +565,12 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {block.lectures.map((lecture) => {
               const isDone = completedLectureIds.includes(lecture.id);
-              const mastered = lecture.words.filter(
-                (w) => wordProgress[w.id]?.status === 'mastered'
-              ).length;
+              const totalWords = lecture.words.length + (extraCounts[lecture.id] || 0);
+              const mastered = getExpandedLectureWords(
+                lecture,
+                language,
+                extraCounts[lecture.id] || 0
+              ).filter((w) => wordProgress[w.id]?.status === 'mastered').length;
               return (
                 <button
                   key={lecture.id}
@@ -471,7 +604,7 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
                   </div>
 
                   <div className="flex items-center justify-between pt-3 border-t border-[#F1F5F9] text-xs text-[#6B7280]">
-                    <span className="tabular-nums">{mastered} / {lecture.words.length} كلمات متقنة</span>
+                    <span className="tabular-nums">{mastered} / {totalWords} كلمات متقنة</span>
                     <span className="inline-flex items-center gap-1 font-semibold text-[#0F766E]">
                       <span>ابدأ</span>
                       <ChevronLeft className="w-3.5 h-3.5" />

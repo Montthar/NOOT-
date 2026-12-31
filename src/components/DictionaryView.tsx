@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   BookmarkPlus,
   CheckCircle2,
+  Languages,
   Loader2,
   Search,
   Volume2,
@@ -9,23 +10,31 @@ import {
   BookOpen,
 } from 'lucide-react';
 import { getAllBundledWords, sanitizeDocId, TOTAL_TARGET_WORDS } from '../data/curriculum';
-import { speakEnglish } from '../lib/audio';
+import { speakText } from '../lib/audio';
+import { getLangMeta, isEntryInLang } from '../lib/lang';
 import { PronunciationCoach } from './PronunciationCoach';
-import type { Lecture, PronunciationFeedback, VocabWord, WordProgressRecord } from '../types';
+import { WordSpellingGuide } from './WordSpellingGuide';
+import type { LearningLanguage, Lecture, PronunciationFeedback, VocabWord, WordProgressRecord } from '../types';
 
 interface DictionaryViewProps {
+  language: LearningLanguage;
   allLectures: Lecture[];
   wordProgress: Record<string, WordProgressRecord>;
   onSaveWord: (word: VocabWord, mastered?: boolean, pronunciationScore?: number) => void;
   onPracticeWordInSentence: (word: string) => void;
+  onOpenLetters?: () => void;
 }
 
 export const DictionaryView: React.FC<DictionaryViewProps> = ({
+  language,
   allLectures,
   wordProgress,
   onSaveWord,
   onPracticeWordInSentence,
+  onOpenLetters,
 }) => {
+  const langMeta = getLangMeta(language);
+  const langLabel = langMeta.labelAr;
   const [query, setQuery] = useState('');
   const [levelFilter, setLevelFilter] = useState<'ALL' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'SAVED'>('ALL');
   const [selectedWord, setSelectedWord] = useState<VocabWord | null>(null);
@@ -34,10 +43,11 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
   const [lookupError, setLookupError] = useState<string | null>(null);
 
   const combinedWords = useMemo(() => {
-    const base = getAllBundledWords(allLectures);
+    const base = getAllBundledWords(allLectures, language);
     const seenIds = new Set(base.map((w) => w.id));
     const extras: VocabWord[] = [];
     for (const entry of Object.values(wordProgress)) {
+      if (!isEntryInLang(entry, language)) continue;
       if (!seenIds.has(entry.id)) {
         extras.push({
           id: entry.id,
@@ -51,11 +61,12 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
           sentenceNote: entry.sentenceNote,
           lectureId: entry.lectureId,
           level: 'قاموس',
+          lang: language,
         });
       }
     }
     return [...extras, ...base];
-  }, [allLectures, wordProgress]);
+  }, [allLectures, language, wordProgress]);
 
   const filteredWords = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -81,7 +92,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
       const res = await fetch('/api/dictionary/lookup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: clean }),
+        body: JSON.stringify({ query: clean, lang: language }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -89,7 +100,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
         return;
       }
       const entry: VocabWord = {
-        id: `dict-${sanitizeDocId(data.word || clean)}`,
+        id: `${langMeta.idPrefix}dict-${sanitizeDocId(data.word || clean)}`,
         word: String(data.word || clean),
         arabicMeaning: String(data.arabicMeaning || ''),
         ipa: String(data.ipa || ''),
@@ -100,12 +111,13 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
         exampleAr: String(data.exampleAr || ''),
         sentenceNote: String(data.sentenceNote || ''),
         synonyms: Array.isArray(data.synonyms) ? data.synonyms.map(String) : [],
-        lectureId: 'custom',
+        lectureId: langMeta.customLectureId,
+        lang: language,
       };
       setLookupResult(entry);
       setSelectedWord(entry);
     } catch {
-      setLookupError('تحقق من اتصال الإنترنت للبحث عن أي كلمة في اللغة الإنجليزية.');
+      setLookupError('تحقق من اتصال الإنترنت للبحث عن أي كلمة في القاموس الذكي.');
     } finally {
       setIsLookingUp(false);
     }
@@ -118,16 +130,33 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
     onSaveWord(activeWord, fb.isCorrect, fb.score);
   };
 
+  const activeLangSavedCount = useMemo(
+    () => Object.values(wordProgress).filter((entry) => isEntryInLang(entry, language)).length,
+    [language, wordProgress]
+  );
+
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl sm:text-3xl font-bold text-[#111827]">القاموس الإنجليزي الشامل</h1>
-        <p className="text-sm text-[#4B5563]">
-          ابحث عن <strong>أي كلمة في اللغة الإنجليزية أو العربية</strong> (حتى ما بعد 10,000 كلمة) لتتعرف على نطقها الدقيق، معناها، وملاحظات تكوين الجمل، ثم احفظها واختبر نفسك بها.
-        </p>
-        <p className="text-xs text-[#6B7280] tabular-nums pt-0.5">
-          هدفك: {Object.keys(wordProgress).length.toLocaleString('en-US')} / {TOTAL_TARGET_WORDS.toLocaleString('en-US')} كلمة محفوظة · {combinedWords.length.toLocaleString('en-US')} كلمة جاهزة بدون نت
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#111827]">قاموس {langLabel} الشامل</h1>
+          <p className="text-sm text-[#4B5563]">
+            ابحث عن <strong>أي كلمة {langMeta.adjAr} أو عربية</strong> (حتى ما بعد 10,000 كلمة) لتتعرف على نطقها الدقيق، معناها، وطريقة كتابتها حرفاً بحرف.
+          </p>
+          <p className="text-xs text-[#6B7280] tabular-nums pt-0.5">
+            هدفك: {activeLangSavedCount.toLocaleString('en-US')} / {TOTAL_TARGET_WORDS.toLocaleString('en-US')} كلمة محفوظة ({langLabel}) · {combinedWords.length.toLocaleString('en-US')} كلمة جاهزة بدون نت
+          </p>
+        </div>
+        {(language === 'fr' || language === 'es') && onOpenLetters && (
+          <button
+            type="button"
+            onClick={onOpenLetters}
+            className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-xl bg-[#F0FDFA] border border-[#99F6E4] text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Languages className="w-4 h-4" />
+            <span>جدول حروف {langLabel}</span>
+          </button>
+        )}
       </div>
 
       {/* Smart Open Lookup Bar */}
@@ -142,7 +171,13 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="اكتب أي كلمة إنجليزية أو عربية... مثل: opportunity أو صبر"
+              placeholder={
+                language === 'fr'
+                  ? 'اكتب أي كلمة فرنسية أو عربية... مثل: bonjour أو صبر'
+                  : language === 'es'
+                  ? 'اكتب أي كلمة إسبانية أو عربية... مثل: gracias أو صبر'
+                  : 'اكتب أي كلمة إنجليزية أو عربية... مثل: opportunity أو صبر'
+              }
               className="w-full min-h-[48px] rounded-xl border border-[#E4E7EC] bg-[#F7F8FA] pr-11 pl-4 text-sm text-[#111827] placeholder:text-[#9CA3AF]"
             />
           </div>
@@ -166,7 +201,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                 ['B1', 'B1'],
                 ['B2', 'B2'],
                 ['C1', 'C1'],
-                ['SAVED', `المحفوظة (${Object.keys(wordProgress).length})`],
+                ['SAVED', `المحفوظة (${activeLangSavedCount})`],
               ] as const
             ).map(([key, label]) => (
               <button
@@ -208,7 +243,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                   onClick={handleOpenDictionaryLookup}
                   className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#0F766E] text-sm font-semibold text-white cursor-pointer"
                 >
-                  <span>ابحث عنها في القاموس الإنجليزي الكامل</span>
+                  <span>ابحث عنها في القاموس {langLabel} الكامل</span>
                 </button>
               </div>
             ) : (
@@ -237,7 +272,12 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                           </span>
                           <span className="text-[11px] text-[#9CA3AF]">{w.level}</span>
                         </div>
-                        <p className="text-xs text-[#4B5563] truncate">{w.arabicMeaning}</p>
+                        <p className="text-xs text-[#4B5563] truncate">
+                          {w.arabicMeaning}
+                          {w.arabicPronunciation && (
+                            <span className="text-[#0F766E] mr-1.5">· {w.arabicPronunciation}</span>
+                          )}
+                        </p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         {saved?.pronunciationScore ? (
@@ -303,9 +343,16 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
 
               <PronunciationCoach
                 targetText={activeWord.word}
+                language={language}
                 ipa={activeWord.ipa}
                 arabicPronunciation={activeWord.arabicPronunciation}
                 onResult={handlePronunciationScore}
+              />
+
+              <WordSpellingGuide
+                word={activeWord.word}
+                language={language}
+                onOpenAlphabetGuide={onOpenLetters}
               />
 
               {activeWord.exampleEn && (
@@ -314,7 +361,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                     <span className="text-xs font-semibold text-[#6B7280]">مثال تطبيقي</span>
                     <button
                       type="button"
-                      onClick={() => speakEnglish(activeWord.exampleEn)}
+                      onClick={() => speakText(activeWord.exampleEn, { lang: language })}
                       className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F766E] hover:underline cursor-pointer"
                     >
                       <Volume2 className="w-3.5 h-3.5" />
@@ -362,7 +409,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
             </div>
           ) : (
             <div className="rounded-2xl bg-white border border-[#E4E7EC] p-10 text-center text-sm text-[#6B7280]">
-              اختر كلمة من القائمة أو ابحث عن أي كلمة إنجليزية لعرض شرحها ونطقها.
+              اختر كلمة من القائمة أو ابحث عن أي كلمة {langMeta.adjAr} لعرض شرحها ونطقها.
             </div>
           )}
         </div>

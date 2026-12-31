@@ -6,13 +6,16 @@ import {
   Send,
   Volume2,
 } from 'lucide-react';
-import { speakEnglish } from '../lib/audio';
-import type { SentenceCheckFeedback, SentenceFeedbackRecord } from '../types';
+import { speakText } from '../lib/audio';
+import { getLangMeta } from '../lib/lang';
+import type { LearningLanguage, SentenceCheckFeedback, SentenceFeedbackRecord } from '../types';
 
 interface SentencesViewProps {
+  language: LearningLanguage;
   initialTargetWord: string;
   history: SentenceFeedbackRecord[];
   onSaveFeedback: (record: SentenceFeedbackRecord) => void;
+  onOpenLetters?: () => void;
 }
 
 const GRAMMAR_RULES = [
@@ -38,11 +41,67 @@ const GRAMMAR_RULES = [
   },
 ];
 
+const SPANISH_GRAMMAR_RULES = [
+  {
+    title: 'ترتيب الجملة الإسبانية',
+    pattern: 'Sujeto + Verbo + Objeto',
+    note: 'يمكن حذف الضمير (yo, tú) غالباً لأن نهاية الفعل تدل على الفاعل مثل Hablo español.',
+  },
+  {
+    title: 'الفرق بين ser و estar',
+    pattern: 'ser (دائم/هوية) · estar (موقع/حالة)',
+    note: 'نقول Soy estudiante (أنا طالب) و Estoy bien (أنا بخير) أو La casa está cerca (المنزل قريب).',
+  },
+  {
+    title: 'المذكر والمؤنث والصفة',
+    pattern: 'el libro fácil · la casa nueva',
+    note: 'الصفة تأتي غالباً بعد الاسم وتتوافق معه في التذكير والتأنيث والإفراد والجمع.',
+  },
+  {
+    title: 'علامات السؤال والتعجب',
+    pattern: '¿Cómo estás? · ¡Muy bien!',
+    note: 'في الإسبانية نضع علامة مقلوبة في بداية الجملة الاستفهامية أو التعجبية وعلامة عادية في نهايتها.',
+  },
+];
+
+const FRENCH_GRAMMAR_RULES = [
+  {
+    title: 'ترتيب الجملة الفرنسية',
+    pattern: 'Sujet + Verbe + Objet',
+    note: 'لا يُحذف الفاعل في الفرنسية أبداً؛ نبدأ بالضمير مثل Je parle français (أنا أتحدث الفرنسية).',
+  },
+  {
+    title: 'الفرق بين être و avoir',
+    pattern: 'être (يكون/حالة) · avoir (يملك/عمر/جوع)',
+    note: 'نقول Je suis étudiant (أنا طالب)، ولكن للعمر والجوع نستخدم avoir مثل J’ai 20 ans و J’ai faim.',
+  },
+  {
+    title: 'النفي في الفرنسية (ne ... pas)',
+    pattern: 'Je ne parle pas · Ce n’est pas',
+    note: 'نضع ne قبل الفعل و pas بعده لنفي الجملة، وإذا بدأ الفعل بحرف متحرك تتحول ne إلى n’.',
+  },
+  {
+    title: 'الاختصار والأدوات المذكرة والمؤنثة',
+    pattern: 'j’aime · l’ami · le livre · la maison',
+    note: 'تُحذف الحركة قبل الحرف المتحرك لتصبح j’ أو l’، ويتفق كل اسم مع أداته (le للمذكر و la للمؤنث).',
+  },
+];
+
 export const SentencesView: React.FC<SentencesViewProps> = ({
+  language,
   initialTargetWord,
   history,
   onSaveFeedback,
+  onOpenLetters,
 }) => {
+  const langMeta = getLangMeta(language);
+  const langLabel = langMeta.labelAr;
+  const rules =
+    language === 'fr'
+      ? FRENCH_GRAMMAR_RULES
+      : language === 'es'
+      ? SPANISH_GRAMMAR_RULES
+      : GRAMMAR_RULES;
   const [targetWord, setTargetWord] = useState(initialTargetWord);
   const [sentence, setSentence] = useState('');
   const [isChecking, setIsChecking] = useState(false);
@@ -65,6 +124,7 @@ export const SentencesView: React.FC<SentencesViewProps> = ({
         body: JSON.stringify({
           sentence: sentence.trim(),
           targetWord: targetWord.trim(),
+          lang: language,
         }),
       });
       const data = await res.json();
@@ -98,9 +158,9 @@ export const SentencesView: React.FC<SentencesViewProps> = ({
   return (
     <div className="space-y-8">
       <div className="space-y-1">
-        <h1 className="text-2xl sm:text-3xl font-bold text-[#111827]">مختبر تكوين الجمل</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold text-[#111827]">مختبر تكوين الجمل ({langLabel})</h1>
         <p className="text-sm text-[#4B5563]">
-          اكتب أي جملة إنجليزية وسيصححها المعلم الذكي مع ملاحظات القواعد، ترتيب الكلمات، البديل الأكثر طبيعية، والنطق الصحيح.
+          اكتب أي جملة ب{langLabel} وسيصححها المعلم الذكي مع ملاحظات القواعد، ترتيب الكلمات، البديل الأكثر طبيعية، والنطق الصحيح.
         </p>
       </div>
 
@@ -119,19 +179,19 @@ export const SentencesView: React.FC<SentencesViewProps> = ({
                 type="text"
                 value={targetWord}
                 onChange={(e) => setTargetWord(e.target.value)}
-                placeholder="e.g. practice, improve, schedule"
+                placeholder={langMeta.targetWordPlaceholder}
                 className="w-full min-h-[44px] rounded-xl border border-[#E4E7EC] bg-[#F7F8FA] px-4 font-latin text-sm text-[#111827] placeholder:text-[#9CA3AF]"
               />
             </label>
 
             <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-[#374151]">اكتب جملتك بالإنجليزية</span>
+              <span className="text-xs font-semibold text-[#374151]">اكتب جملتك ب{langLabel}</span>
               <textarea
                 dir="ltr"
                 rows={4}
                 value={sentence}
                 onChange={(e) => setSentence(e.target.value)}
-                placeholder="Example: I practice English every day to improve my speaking."
+                placeholder={langMeta.sentencePlaceholder}
                 className="w-full rounded-xl border border-[#E4E7EC] bg-[#F7F8FA] p-4 font-latin text-base text-[#111827] placeholder:text-[#9CA3AF]"
               />
             </label>
@@ -186,7 +246,7 @@ export const SentencesView: React.FC<SentencesViewProps> = ({
                   <span className="text-xs text-[#6B7280]">الصياغة المصححة:</span>
                   <button
                     type="button"
-                    onClick={() => speakEnglish(result.correctedSentence)}
+                    onClick={() => speakText(result.correctedSentence, { lang: language })}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F766E] hover:underline cursor-pointer"
                   >
                     <Volume2 className="w-3.5 h-3.5" />
@@ -234,9 +294,20 @@ export const SentencesView: React.FC<SentencesViewProps> = ({
           </div>
 
           <div className="rounded-2xl bg-white border border-[#E4E7EC] p-5 space-y-4">
-            <h2 className="text-base font-bold text-[#111827]">قواعد ذهبية لتكوين الجملة</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-[#111827]">قواعد ذهبية لتكوين الجملة</h2>
+              {(language === 'fr' || language === 'es') && onOpenLetters && (
+                <button
+                  type="button"
+                  onClick={onOpenLetters}
+                  className="text-xs font-semibold text-[#0F766E] hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  جدول الحروف والنطق
+                </button>
+              )}
+            </div>
             <div className="divide-y divide-[#F1F5F9]">
-              {GRAMMAR_RULES.map((rule) => (
+              {rules.map((rule) => (
                 <div key={rule.title} className="py-3 first:pt-0 last:pb-0 space-y-1">
                   <p className="text-sm font-bold text-[#111827]">{rule.title}</p>
                   <p dir="ltr" className="font-ipa text-xs text-[#0F766E] text-right">
