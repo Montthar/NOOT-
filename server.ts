@@ -550,6 +550,134 @@ app.post('/api/lecture/generate', async (req, res) => {
   }
 });
 
+// 6. Generate an Interactive Movie Dialogue Scene for a Group of Words
+app.post('/api/scene/generate', async (req, res) => {
+  try {
+    const rawWords = Array.isArray(req.body?.words) ? req.body.words.slice(0, 12) : [];
+    const lang = req.body?.lang === 'fr' ? 'fr' : req.body?.lang === 'es' ? 'es' : 'en';
+    const langName = lang === 'fr' ? 'French' : lang === 'es' ? 'Spanish' : 'English';
+    const topic = typeof req.body?.topic === 'string' && req.body.topic.trim()
+      ? req.body.topic.trim().slice(0, 80)
+      : 'مشهد يومي';
+    const lectureId = typeof req.body?.lectureId === 'string' && req.body.lectureId.trim()
+      ? req.body.lectureId.trim().slice(0, 40)
+      : `custom-${Date.now()}`;
+
+    const cleanWords = rawWords
+      .map((item: { word?: unknown; meaning?: unknown }) => ({
+        word: typeof item?.word === 'string' ? item.word.trim().slice(0, 40) : '',
+        meaning: typeof item?.meaning === 'string' ? item.meaning.trim().slice(0, 60) : '',
+      }))
+      .filter((item: { word: string }) => item.word.length > 0);
+
+    if (cleanWords.length === 0) {
+      res.status(400).json({ error: 'يرجى إرسال كلمات صالحة لتوليد المشهد.' });
+      return;
+    }
+
+    const wordsSummary = cleanWords
+      .map((w: { word: string; meaning: string }, idx: number) => `${idx + 1}. ${w.word} (${w.meaning || '-'})`)
+      .join('\n');
+
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      system_instruction:
+        `You are a movie screenwriter creating a short, engaging, natural ${langName} movie scene for Arabic learners. ` +
+        'Write 4 to 6 short dialogue lines between two realistic characters (10-20 words per line). ' +
+        'Weave in the given target vocabulary words naturally across two halves: part 1 covers the first half of the words, part 2 covers the second half. ' +
+        'Provide accurate Arabic subtitle translations, a short Arabic title, movie genre label, setting description, and one short Arabic cultural tip.',
+      input: `Topic: ${topic}\nTarget ${langName} words:\n${wordsSummary}`,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            titleAr: { type: 'string' },
+            movieStyleAr: { type: 'string' },
+            settingAr: { type: 'string' },
+            backdrop: { type: 'string', enum: ['cafe', 'station', 'desk', 'studio', 'sunset'] },
+            culturalTipAr: { type: 'string' },
+            lines: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  speaker: { type: 'string' },
+                  roleAr: { type: 'string' },
+                  side: { type: 'string', enum: ['left', 'right'] },
+                  text: { type: 'string' },
+                  translationAr: { type: 'string' },
+                  focusWords: { type: 'array', items: { type: 'string' } },
+                  part: { type: 'integer', enum: [1, 2] },
+                },
+                required: ['speaker', 'roleAr', 'side', 'text', 'translationAr', 'focusWords', 'part'],
+              },
+            },
+          },
+          required: ['titleAr', 'movieStyleAr', 'settingAr', 'backdrop', 'culturalTipAr', 'lines'],
+        },
+      },
+      generation_config: { thinking_level: 'low' },
+      store: false,
+    });
+
+    const parsed = safeJsonParse<{
+      titleAr: string;
+      movieStyleAr: string;
+      settingAr: string;
+      backdrop: string;
+      culturalTipAr: string;
+      lines: Array<{
+        speaker: string;
+        roleAr: string;
+        side: string;
+        text: string;
+        translationAr: string;
+        focusWords: string[];
+        part: number;
+      }>;
+    }>(interaction.output_text);
+
+    const allowedBackdrops = new Set(['cafe', 'station', 'desk', 'studio', 'sunset']);
+    const safeLines = (Array.isArray(parsed.lines) ? parsed.lines : [])
+      .slice(0, 6)
+      .map((line, idx) => ({
+        speaker: String(line?.speaker || (idx % 2 === 0 ? 'Maya' : 'Omar')).slice(0, 30),
+        roleAr: String(line?.roleAr || 'متحدث').slice(0, 30),
+        side: line?.side === 'right' ? 'right' : 'left',
+        text: String(line?.text || '').trim(),
+        translationAr: String(line?.translationAr || '').trim(),
+        focusWords: Array.isArray(line?.focusWords)
+          ? line.focusWords.map((w) => String(w || '').trim()).filter(Boolean).slice(0, 5)
+          : [],
+        part: line?.part === 2 || idx >= 3 ? 2 : 1,
+      }))
+      .filter((line) => line.text.length > 0 && line.translationAr.length > 0);
+
+    if (safeLines.length === 0) {
+      res.status(502).json({ error: 'تعذّر توليد حوار مكتمل. حاول مرة أخرى.' });
+      return;
+    }
+
+    res.json({
+      id: `scene-ai-${lectureId}-${Date.now()}`,
+      lectureId,
+      lang,
+      titleAr: String(parsed.titleAr || topic).slice(0, 80),
+      movieStyleAr: String(parsed.movieStyleAr || 'مشهد فيلم قصير').slice(0, 50),
+      settingAr: String(parsed.settingAr || 'محادثة يومية').slice(0, 80),
+      backdrop: allowedBackdrops.has(parsed.backdrop) ? parsed.backdrop : 'cafe',
+      durationSec: Math.max(18, safeLines.length * 7),
+      culturalTipAr: String(parsed.culturalTipAr || '').slice(0, 220),
+      lines: safeLines,
+    });
+  } catch (err) {
+    const { status, message } = extractApiError(err);
+    res.status(status).json({ error: message });
+  }
+});
+
 async function startServer() {
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');

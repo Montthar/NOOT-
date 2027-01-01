@@ -8,10 +8,14 @@ import {
   Volume2,
   AlertCircle,
   BookOpen,
+  ExternalLink,
+  Film,
 } from 'lucide-react';
 import { getAllBundledWords, sanitizeDocId, TOTAL_TARGET_WORDS } from '../data/curriculum';
+import { getYouGlishUrl, getYouTubeClipSearchUrl } from '../data/videoScenes';
 import { speakText } from '../lib/audio';
 import { getLangMeta, isEntryInLang } from '../lib/lang';
+import { IS_OFFLINE_APP } from '../lib/offline';
 import { PronunciationCoach } from './PronunciationCoach';
 import { WordSpellingGuide } from './WordSpellingGuide';
 import { WordShortcutsCard } from './WordShortcutsCard';
@@ -358,6 +362,35 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                 language={language}
                 onOpenAlphabetGuide={onOpenLetters}
               />
+
+              {!IS_OFFLINE_APP && typeof navigator !== 'undefined' && navigator.onLine && (
+                <div className="rounded-2xl bg-[#F7F8FA] border border-[#E4E7EC] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#374151]">
+                    <Film className="w-4 h-4 text-[#0F766E] shrink-0" />
+                    <span>شاهد هذه الكلمة داخل مقاطع أفلام حقيقية:</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={getYouGlishUrl(activeWord.word, language)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded-lg bg-white border border-[#E4E7EC] hover:border-[#0F766E] text-xs font-semibold text-[#0F766E] transition-colors"
+                    >
+                      <span>YouGlish</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                    <a
+                      href={getYouTubeClipSearchUrl(activeWord.word, language)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded-lg bg-white border border-[#E4E7EC] hover:border-[#B45309] text-xs font-semibold text-[#B45309] transition-colors"
+                    >
+                      <span>YouTube</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                </div>
+              )}
 
               {activeWord.exampleEn && (
                 <div className="rounded-2xl bg-[#F7F8FA] border border-[#E4E7EC] p-5 space-y-2.5">

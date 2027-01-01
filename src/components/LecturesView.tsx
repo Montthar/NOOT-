@@ -4,6 +4,7 @@ import {
   Award,
   CheckCircle2,
   ChevronLeft,
+  Film,
   Languages,
   Loader2,
   Mic,
@@ -17,14 +18,29 @@ import {
   TOTAL_TARGET_LECTURES,
   TOTAL_TARGET_WORDS,
 } from '../data/curriculum';
+import { buildFallbackSceneFromWords, getSceneForLecture } from '../data/videoScenes';
+import type { MovieScene } from '../data/videoScenes';
 import { speakText } from '../lib/audio';
 import { getLangMeta } from '../lib/lang';
 import { PronunciationCoach } from './PronunciationCoach';
 import { WordSpellingGuide } from './WordSpellingGuide';
 import { WordShortcutsCard } from './WordShortcutsCard';
+import { VideoScenePlayer } from './VideoScenePlayer';
 import type { LearningLanguage, Lecture, PronunciationFeedback, VocabWord, WordProgressRecord } from '../types';
 
 const EXTRA_COUNTS_KEY = 'nutq_lecture_extra_counts_v1';
+const CUSTOM_SCENES_KEY = 'nutq_custom_scenes_v1';
+
+function loadCustomScenes(): Record<string, MovieScene> {
+  try {
+    const raw = localStorage.getItem(CUSTOM_SCENES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 
 function loadExtraCounts(): Record<string, number> {
   try {
@@ -100,7 +116,21 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
   const [isGenerating, setIsGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
   const [showGenerator, setShowGenerator] = useState(false);
+  const [showVideoScene, setShowVideoScene] = useState(true);
   const [extraCounts, setExtraCounts] = useState<Record<string, number>>(() => loadExtraCounts());
+  const [customScenes, setCustomScenes] = useState<Record<string, MovieScene>>(() => loadCustomScenes());
+
+  const handleSaveCustomScene = (lectureId: string, scene: MovieScene) => {
+    setCustomScenes((prev) => {
+      const next = { ...prev, [lectureId]: scene };
+      try {
+        localStorage.setItem(CUSTOM_SCENES_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage limits
+      }
+      return next;
+    });
+  };
 
   const handleExpandLectureWords = (lectureId: string, addBy: number) => {
     setExtraCounts((prev) => {
@@ -179,6 +209,15 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
       (w) => wordProgress[w.id]?.status === 'mastered'
     ).length;
     const extraAddedHere = extraCounts[selectedLecture.id] || 0;
+    const activeScene =
+      customScenes[selectedLecture.id] ||
+      getSceneForLecture(selectedLecture.id) ||
+      buildFallbackSceneFromWords(
+        selectedLectureWords,
+        selectedLecture.id,
+        selectedLecture.titleAr,
+        language
+      );
 
     const handlePronunciationResult = (fb: PronunciationFeedback) => {
       if (!currentWord) return;
@@ -225,6 +264,18 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               <button
                 type="button"
+                onClick={() => setShowVideoScene((v) => !v)}
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl border text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  showVideoScene
+                    ? 'bg-[#F0FDFA] border-[#0F766E] text-[#0F766E]'
+                    : 'bg-[#F7F8FA] border-[#E4E7EC] text-[#111827] hover:border-[#0F766E] hover:text-[#0F766E]'
+                }`}
+              >
+                <Film className="w-4 h-4" />
+                <span>{showVideoScene ? 'إخفاء المشهد' : 'مشهد فيديو'}</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => onStartLectureSpeakingQuiz(selectedLecture.id)}
                 className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-[#F0FDFA] border border-[#99F6E4] text-sm font-semibold text-[#0F766E] hover:bg-[#CCFBF1] transition-colors cursor-pointer whitespace-nowrap"
               >
@@ -262,6 +313,15 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
             </code>
           </div>
         </div>
+
+        {/* Interactive Movie-Scene Video Player for this Lecture */}
+        {showVideoScene && (
+          <VideoScenePlayer
+            scene={activeScene}
+            lectureWords={selectedLectureWords}
+            onSceneGenerated={(newScene) => handleSaveCustomScene(selectedLecture.id, newScene)}
+          />
+        )}
 
         {/* 10+ Word Split Workspace */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -608,7 +668,13 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
                   </div>
 
                   <div className="flex items-center justify-between pt-3 border-t border-[#F1F5F9] text-xs text-[#6B7280]">
-                    <span className="tabular-nums">{mastered} / {totalWords} كلمات متقنة</span>
+                    <span className="inline-flex items-center gap-2 tabular-nums">
+                      <span>{mastered} / {totalWords} كلمات متقنة</span>
+                      <span className="inline-flex items-center gap-1 text-[#0F766E] font-medium">
+                        <Film className="w-3.5 h-3.5" />
+                        <span>مشهد فيديو</span>
+                      </span>
+                    </span>
                     <span className="inline-flex items-center gap-1 font-semibold text-[#0F766E]">
                       <span>ابدأ</span>
                       <ChevronLeft className="w-3.5 h-3.5" />
