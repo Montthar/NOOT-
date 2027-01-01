@@ -25,6 +25,7 @@ import {
 } from '../data/curriculum';
 import { getLangMeta, isEntryInLang, LANGUAGE_ORDER } from '../lib/lang';
 import { PWAInstallModalTrigger } from './PWAInstallModal';
+import { WordShortcutsCard } from './WordShortcutsCard';
 import type { AppTab, LearnerState, LearningLanguage, Lecture } from '../types';
 
 interface DashboardViewProps {
@@ -443,6 +444,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </span>
         </button>
       </section>
+
+      {/* Word-Multiplier Shortcuts & Hacks Notes (EN / FR / ES) */}
+      <WordShortcutsCard language={language} collapsible defaultOpen={false} />
 
       {/* Main Content Grid: 7-Day Activity + 7-Lecture Weekly Exam */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">

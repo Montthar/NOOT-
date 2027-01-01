@@ -21,6 +21,7 @@ import { speakText } from '../lib/audio';
 import { getLangMeta } from '../lib/lang';
 import { PronunciationCoach } from './PronunciationCoach';
 import { WordSpellingGuide } from './WordSpellingGuide';
+import { WordShortcutsCard } from './WordShortcutsCard';
 import type { LearningLanguage, Lecture, PronunciationFeedback, VocabWord, WordProgressRecord } from '../types';
 
 const EXTRA_COUNTS_KEY = 'nutq_lecture_extra_counts_v1';
@@ -534,6 +535,9 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
           {genError && <p className="text-xs text-[#BE123C]">{genError}</p>}
         </form>
       )}
+
+      {/* High-Yield Word-Multiplier Notes for Active Language */}
+      <WordShortcutsCard language={language} collapsible defaultOpen />
 
       {milestoneBlocks.map((block) => (
         <section key={block.index} className="space-y-4">

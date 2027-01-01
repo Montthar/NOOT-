@@ -14,6 +14,7 @@ import { speakText } from '../lib/audio';
 import { getLangMeta, isEntryInLang } from '../lib/lang';
 import { PronunciationCoach } from './PronunciationCoach';
 import { WordSpellingGuide } from './WordSpellingGuide';
+import { WordShortcutsCard } from './WordShortcutsCard';
 import type { LearningLanguage, Lecture, PronunciationFeedback, VocabWord, WordProgressRecord } from '../types';
 
 interface DictionaryViewProps {
@@ -227,6 +228,9 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
           )}
         </div>
       </form>
+
+      {/* High-Yield Word-Multiplier Notes */}
+      <WordShortcutsCard language={language} collapsible defaultOpen={false} />
 
       {/* Split Dictionary Stage */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
